@@ -1,0 +1,184 @@
+# amazonConnect-crm — Kiến trúc đề xuất
+
+> Trạng thái: **v0.2** (2026-11-30). Stack đã chốt, P0 đã dựng (xem mục 10).
+> Định vị: CRM mã nguồn mở, thương mại hóa được, tập trung **Bán lẻ** và **Tài chính – Ngân hàng**, tích hợp sẵn **Amazon Connect**, triển khai trên **VPS / Private cloud**.
+
+---
+
+## 1. Nguyên tắc thiết kế
+
+| Nguyên tắc | Ý nghĩa thực tế |
+|---|---|
+| **Private-cloud first** | CRM chạy hoàn toàn trên VPS của khách hàng. Kết nối tới AWS là **chiều ra** (outbound HTTPS). Không bắt buộc mở cổng vào từ AWS. |
+| **Connect Adapter** | Mọi lời gọi tới Amazon Connect đi qua một lớp adapter. Lõi CRM không phụ thuộc trực tiếp vào AWS SDK, nên sau này có thể thêm adapter cho tổng đài khác. |
+| **Modular monolith** | Một backend chia module theo nhóm chức năng, triển khai đơn giản trên 1–3 VPS. Khi tải lớn thì tách dần thành service. |
+| **Multi-tenant ngay từ đầu** | Mọi bảng đều có `tenant_id`, cấu hình Connect instance theo từng tenant. Đây là nền cho SaaS hoặc bán cho nhiều đơn vị. |
+| **Bảo mật chuẩn ngân hàng** | RBAC/ABAC, audit log bất biến, che dữ liệu nhạy cảm (masking), mã hóa khi lưu trữ, đáp ứng Nghị định 13/2023 về bảo vệ dữ liệu cá nhân, sẵn sàng cho PCI-DSS. |
+| **Open-core** | Lõi mã nguồn mở. Các module doanh nghiệp (ví dụ outbound dự đoán, QA, báo cáo nâng cao) có thể đóng gói thương mại riêng. |
+
+---
+
+## 2. Stack đề xuất
+
+| Lớp | Công nghệ | Lý do |
+|---|---|---|
+| Frontend | **React + TypeScript + Vite**, Ant Design | `amazon-connect-streams` và `amazon-connect-chatjs` là thư viện JS chính thức của AWS |
+| Backend API | **NestJS (TypeScript)** | Chia module rõ ràng, có DI, guard RBAC; dùng AWS SDK v3 cho JS; chung ngôn ngữ với frontend |
+| Worker | NestJS standalone + **BullMQ** | Đọc Kinesis, chạy dialer outbound, xử lý job nền |
+| CSDL | **PostgreSQL 16** | Tìm kiếm số điện thoại/hồ sơ, JSONB cho thuộc tính tùy biến, dễ dùng Row-Level Security cho multi-tenant |
+| Cache / Queue / Pub-sub | **Redis 7** | Hàng đợi BullMQ, adapter Socket.IO, cache tra cứu Screen Pop |
+| Realtime | **Socket.IO** (WebSocket) | Đẩy dashboard và sự kiện cuộc gọi tới trình duyệt |
+| Identity / SSO | **Keycloak** | OIDC cho CRM, **SAML 2.0 IdP cho Amazon Connect**, liên kết AD/LDAP của ngân hàng |
+| Reverse proxy | **Caddy** | HTTPS tự động. CCP bắt buộc chạy trên origin HTTPS đã khai báo |
+| Đóng gói | **Docker + Docker Compose**, GitHub Actions, GHCR | Như phương án đã chọn |
+| Repo | Monorepo **pnpm + Turborepo** | Chia sẻ type và SDK giữa web, api và worker |
+
+---
+
+## 3. Kiến trúc tổng thể
+
+```mermaid
+flowchart LR
+  subgraph Browser["Trình duyệt Agent / Supervisor"]
+    WEB["CRM Web (React)"]
+    CCP["Embedded CCP<br/>amazon-connect-streams"]
+    WEB --- CCP
+  end
+
+  subgraph VPS["VPS / Private cloud (Docker Compose)"]
+    CADDY["Caddy (HTTPS)"]
+    API["API (NestJS)"]
+    WORKER["Worker<br/>Kinesis consumer, Dialer"]
+    KC["Keycloak (SSO)"]
+    PG[("PostgreSQL")]
+    RD[("Redis")]
+    CADDY --> API & KC
+    API --> PG & RD
+    WORKER --> PG & RD
+  end
+
+  subgraph AWS["AWS — Amazon Connect"]
+    AC["Connect Instance"]
+    KIN["Kinesis Data Streams<br/>CTR + Agent Events"]
+    S3["S3 Recordings (KMS)"]
+    AC --> KIN
+    AC --> S3
+  end
+
+  WEB -->|HTTPS| CADDY
+  CCP -->|WebRTC / HTTPS| AC
+  KC -.->|SAML 2.0| AC
+  API -->|AWS SDK v3| AC & S3
+  WORKER -->|StartOutboundVoiceContact| AC
+  WORKER -->|Pull| KIN
+```
+
+**Luồng dữ liệu chính:** VPS chủ động kéo dữ liệu từ Kinesis và gọi API của Connect. Phía AWS không cần gọi vào VPS, nên VPS có thể nằm sau firewall và chỉ mở chiều ra.
+
+---
+
+## 4. Thiết kế từng nhóm chức năng
+
+| # | Nhóm chức năng | Cơ chế tích hợp Amazon Connect | Phần CRM xây dựng |
+|---|---|---|---|
+| 1 | **SSO** | Keycloak làm **SAML IdP** cho Connect instance (Identity management = SAML 2.0). CCP dùng `loginUrl` trỏ tới IdP-initiated SAML với RelayState `https://<region>.console.aws.amazon.com/connect/federate/<instance-id>` | CRM đăng nhập qua OIDC với cùng Keycloak, nên **một tài khoản** dùng cho cả CRM và CCP. Ánh xạ user CRM với Connect user |
+| 2 | **Embedded CCP** | `connect.core.initCCP()` trong iframe, origin CRM được thêm vào *Approved origins* | Panel softphone thu gọn được. Đồng bộ trạng thái agent (Available, Offline, ACW) với CRM |
+| 3 | **Screen Pop** | `contact.onConnecting` đọc ANI và contact attributes (ví dụ `customerId`, `intent` do Contact Flow hoặc IVR gán) | API `/lookup?phone=` chuẩn hóa số theo E.164 và dùng cache Redis. Mở Customer 360 hoặc form tạo khách mới. Hỗ trợ trường hợp một số điện thoại ứng với nhiều hồ sơ |
+| 4 | **Click-to-Call** | `agent.connect(connect.Endpoint.byPhoneNumber(n), {queueARN})` từ CCP. Dự phòng bằng API `StartOutboundVoiceContact` | Nút gọi trên mọi trường số điện thoại. Kiểm tra danh sách DNC và khung giờ được phép gọi trước khi quay số |
+| 5 | **Call History** | **CTR (Contact Trace Records)** đẩy qua Kinesis, worker ghi vào bảng `interactions`. Sự kiện realtime từ Streams để hiển thị ngay | Timeline tương tác theo khách hàng, có lọc và tìm kiếm |
+| 6 | **Customer 360** | Tùy chọn đồng bộ với **Amazon Connect Customer Profiles** | Hồ sơ, sản phẩm/tài khoản (theo ngành), timeline đa kênh, case đang mở, chiến dịch. Field tùy biến lưu bằng JSONB |
+| 7 | **Call Disposition** | Ghi ngược kết quả bằng `UpdateContactAttributes` hoặc `UpdateContact`. Agent phải chọn disposition trong ACW trước khi `Available` | Danh mục disposition nhiều cấp theo tenant hoặc campaign, có trường bắt buộc |
+| 8 | **Case Management** | Tùy chọn đồng bộ **Amazon Connect Cases**. Có thể tạo **Task** để chuyển case giữa các nhóm | Module case riêng của CRM: SLA, phân công, trạng thái, escalation, liên kết nhiều interaction |
+| 9 | **Recording Integration** | Bản ghi trên S3 (KMS) lấy theo `contactId` trong CTR | API kiểm tra quyền (RBAC theo queue, team, case), cấp **presigned URL ngắn hạn** hoặc stream qua proxy, ghi **audit log** mỗi lượt nghe hoặc tải |
+| 10 | **Real-time Dashboard** | `GetCurrentMetricData`, `GetCurrentUserData`, `GetMetricDataV2` (polling 5–15 giây) và **Agent Event Stream** qua Kinesis | Worker tổng hợp số liệu, đẩy qua Socket.IO. Màn hình supervisor gồm trạng thái agent, hàng chờ, SLA và cảnh báo ngưỡng |
+| 11 | **Outbound Campaign** | **Dialer tự xây** (đã chốt): worker gọi `StartOutboundVoiceContact`, điều tốc bằng BullMQ theo số agent rảnh (progressive). Không phụ thuộc Amazon Connect Outbound Campaigns | Import danh sách, phân đoạn, lịch gọi, DNC, giới hạn số lần gọi lại, báo cáo kết quả theo disposition. Tuân thủ Nghị định 91/2020 về chống cuộc gọi rác |
+| 12 | **Omnichannel** | **Voice** (CCP), **Chat** (`amazon-connect-chatjs`, `StartChatContact`), **Task** (`StartTaskContact`), **Email** (kênh Email của Connect), **SMS** (AWS End User Messaging) | Inbox hợp nhất, mọi kênh đổ vào cùng timeline. Kiến trúc channel adapter để thêm **Zalo OA** hoặc **Facebook Messenger** cho thị trường Việt Nam |
+
+---
+
+## 5. Mô hình dữ liệu cốt lõi (rút gọn)
+
+```
+tenants ─┬─ connect_instances (region, instance_arn, kinesis streams, s3 bucket)
+         ├─ users (keycloak_sub, connect_user_id, roles)
+         ├─ customers ── customer_identifiers (phone E.164, email, CIF, CCCD hash)
+         ├─ interactions (contact_id, channel, direction, queue, agent, timestamps, disposition_id, recording_key)
+         ├─ dispositions (tree)
+         ├─ cases ── case_events
+         ├─ campaigns ── campaign_contacts ── campaign_attempts
+         ├─ dnc_list
+         └─ audit_logs (append-only)
+```
+
+Ghi chú bảo mật: CCCD và số tài khoản chỉ lưu dạng **hash hoặc mã hóa cột**. Khi hiển thị thì mask theo quyền.
+
+---
+
+## 6. Cấu trúc monorepo dự kiến
+
+```
+amazonConnect-crm/
+├─ apps/
+│  ├─ web/            # React + Streams + ChatJS
+│  ├─ api/            # NestJS — modules: auth, customers, interactions, cases, recordings, dashboard, campaigns, channels
+│  └─ worker/         # Kinesis consumer, dialer, scheduled jobs
+├─ packages/
+│  ├─ connect-adapter/  # Bọc AWS SDK v3 (Connect, S3, Campaigns) và Streams helpers
+│  ├─ shared/           # DTO, types, constants
+│  └─ ui/               # Component dùng chung
+├─ deploy/
+│  ├─ docker-compose.yml
+│  ├─ Caddyfile
+│  └─ keycloak/realm-export.json
+├─ .github/workflows/   # build → GHCR → deploy VPS
+└─ docs/
+```
+
+---
+
+## 7. Lộ trình phát hành
+
+| Phase | Phạm vi | Mục tiêu |
+|---|---|---|
+| **P0 — Nền tảng** | Monorepo, Docker Compose, CI/CD, Keycloak, multi-tenant, RBAC, audit log | Chạy được trên VPS |
+| **P1 — Agent Desktop (MVP)** | SSO, Embedded CCP, Screen Pop, Click-to-Call, Call History, Customer 360, Disposition | Agent làm việc hằng ngày được |
+| **P2 — Vận hành** | Case Management, Recording Integration, Real-time Dashboard | Supervisor và QA dùng được |
+| **P3 — Mở rộng** | Outbound Campaign, Omnichannel (Chat, Task, Email, SMS, Zalo) | Sẵn sàng bán thương mại |
+
+---
+
+## 8. Yêu cầu phía AWS (checklist)
+
+- [ ] Connect instance: bật **SAML 2.0**, thêm origin CRM vào *Approved origins*
+- [ ] Bật **Contact Trace Records** và **Agent Events** ra Kinesis Data Streams
+- [ ] S3 bucket ghi âm có mã hóa KMS
+- [ ] IAM user hoặc role cho CRM với **quyền tối thiểu** (Connect read/update contact, `StartOutboundVoiceContact`, Kinesis read, S3 GetObject theo prefix)
+- [ ] (Tùy chọn) Customer Profiles, Cases, Email, SMS
+
+## 9. Quyết định đã chốt (2026-11-30)
+
+| Chủ đề | Quyết định |
+|---|---|
+| Giấy phép | **AGPL-3.0-or-later** (file `LICENSE`). Bên thứ ba chạy bản sửa đổi dưới dạng dịch vụ phải công bố mã nguồn; bản thương mại hoặc module doanh nghiệp cấp theo giấy phép riêng (dual licensing) |
+| Outbound | **Tự xây dialer** trong worker |
+| Air-gapped | **Không cần**. VPS private cloud có Internet chiều ra (GHCR, AWS, Let's Encrypt) |
+| Core banking / POS | **Không tích hợp ở P1**. Để lại điểm mở rộng qua Customer 360 |
+
+## 10. P0 đã triển khai
+
+| Hạng mục | Vị trí | Ghi chú |
+|---|---|---|
+| Monorepo pnpm + Turborepo | `package.json`, `turbo.json` | `apps/api`, `apps/worker`, `apps/web`, `packages/shared` |
+| SSO | `deploy/keycloak/realm-crm.json`, `apps/web/src/auth.ts`, `apps/api/src/auth/` | OIDC + PKCE, chính sách mật khẩu, chống brute-force, bắt đổi mật khẩu lần đầu |
+| Multi-tenant | `apps/api/migrations/0001_init.sql`, `apps/api/src/db/tenant-db.service.ts` | Tenant = Keycloak group `/tenants/<slug>`. **Postgres RLS** (FORCE) theo `app.tenant_id`, app chạy bằng role không phải superuser |
+| RBAC | `packages/shared/src/roles.ts` | 5 vai trò, phân quyền chi tiết, mặc định mọi route phải đăng nhập |
+| Audit log | `apps/api/src/audit/` | Tự ghi mọi request thay đổi dữ liệu (kể cả request thất bại). DB trigger chặn UPDATE, DELETE, TRUNCATE |
+| Cấu hình Amazon Connect theo tenant | `apps/api/src/connect-instances/` | Kiểm tra ARN, region, CCP URL phải thuộc `*.my.connect.aws` hoặc `*.awsapps.com` |
+| Worker | `apps/worker/` | BullMQ + Redis, heartbeat, health endpoint |
+| Đóng gói | `apps/*/Dockerfile`, `deploy/docker-compose.yml`, `deploy/Caddyfile` | Image chạy non-root; chỉ Caddy mở cổng; admin console Keycloak giới hạn theo IP |
+| CI/CD | `.github/workflows/` | CI: build, typecheck, test, build Docker. Release: GHCR rồi deploy qua SSH hoặc self-hosted runner |
+
+**Hạn chế đã biết của P0:**
+- Ghi audit diễn ra sau khi request xong. Nếu ghi lỗi thì chỉ log ở mức error, không rollback thao tác. Hash-chain chống sửa ở mức file sẽ bổ sung ở P2.
+- Chỉ có tenant khởi tạo (`CRM_BOOTSTRAP_TENANT_SLUG`). API tạo và quản lý tenant cho `platform_admin` chưa có.
+- Người dùng và vai trò hiện quản lý trực tiếp trong Keycloak admin console.

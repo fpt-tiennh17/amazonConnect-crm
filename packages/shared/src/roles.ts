@@ -1,0 +1,53 @@
+/**
+ * Realm roles defined in Keycloak (deploy/keycloak/realm-crm.json).
+ * Keep this list in sync with the realm file.
+ */
+export const Role = {
+  PlatformAdmin: 'platform_admin',
+  TenantAdmin: 'tenant_admin',
+  Supervisor: 'supervisor',
+  Agent: 'agent',
+  QualityAnalyst: 'qa',
+} as const;
+
+export type Role = (typeof Role)[keyof typeof Role];
+
+export const ALL_ROLES: readonly Role[] = Object.values(Role);
+
+/** Fine-grained permissions checked by the API and used to shape the UI. */
+export const Permission = {
+  TenantRead: 'tenant:read',
+  TenantManage: 'tenant:manage',
+  ConnectInstanceRead: 'connect-instance:read',
+  ConnectInstanceManage: 'connect-instance:manage',
+  AuditRead: 'audit:read',
+  UserRead: 'user:read',
+} as const;
+
+export type Permission = (typeof Permission)[keyof typeof Permission];
+
+const P = Permission;
+
+export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  platform_admin: Object.values(P),
+  tenant_admin: [P.TenantRead, P.ConnectInstanceRead, P.ConnectInstanceManage, P.AuditRead, P.UserRead],
+  supervisor: [P.TenantRead, P.ConnectInstanceRead, P.UserRead],
+  agent: [P.TenantRead],
+  qa: [P.TenantRead, P.UserRead],
+};
+
+/** Keep only roles this product knows about (Keycloak adds default-roles-*, offline_access, ...). */
+export function knownRoles(roles: readonly string[] | undefined): Role[] {
+  if (!roles) return [];
+  return roles.filter((r): r is Role => (ALL_ROLES as readonly string[]).includes(r));
+}
+
+export function permissionsFor(roles: readonly Role[]): Permission[] {
+  const set = new Set<Permission>();
+  for (const role of roles) for (const p of ROLE_PERMISSIONS[role]) set.add(p);
+  return [...set];
+}
+
+export function hasPermission(roles: readonly Role[], permission: Permission): boolean {
+  return roles.some((r) => ROLE_PERMISSIONS[r].includes(permission));
+}

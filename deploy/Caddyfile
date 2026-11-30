@@ -1,0 +1,38 @@
+{
+	admin off
+}
+
+# CRM_SITE_ADDRESS examples:
+#   crm.example.com  -> automatic HTTPS (Let's Encrypt), required for Amazon Connect CCP
+#   :80              -> local testing over plain HTTP (any host name)
+# The address is what Caddy listens on inside the container; the published
+# host port comes from CRM_HTTP_PORT / CRM_HTTPS_PORT.
+{$CRM_SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Keycloak admin console and master realm: only from trusted networks.
+	@kc_admin {
+		path /auth/admin* /auth/realms/master*
+		not remote_ip {$ADMIN_ALLOWED_CIDRS}
+	}
+	respond @kc_admin "Forbidden" 403
+
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle /auth/* {
+		reverse_proxy keycloak:8080
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+}

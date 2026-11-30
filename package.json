@@ -1,0 +1,23 @@
+{
+  "name": "amazonconnect-crm",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Open-source CRM with first-class Amazon Connect integration",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "turbo": "^2.11.13",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

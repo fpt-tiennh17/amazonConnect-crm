@@ -1,0 +1,17 @@
+# Override: build images from this checkout instead of pulling them.
+services:
+  web:
+    image: amazonconnect-crm-web:local
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+  api:
+    image: amazonconnect-crm-api:local
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+  worker:
+    image: amazonconnect-crm-worker:local
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile

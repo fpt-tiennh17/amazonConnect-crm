@@ -1,0 +1,120 @@
+# Production stack for one VPS. Only Caddy publishes ports.
+#   cp .env.example .env   # fill in secrets
+#   docker compose pull && docker compose up -d
+# To build images locally instead of pulling from GHCR:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+
+name: amazonconnect-crm
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  caddy:
+    <<: *restart
+    image: caddy:2.10-alpine
+    ports:
+      - "${CRM_HTTP_PORT:-80}:80"
+      - "${CRM_HTTPS_PORT:-443}:443"
+    environment:
+      CRM_SITE_ADDRESS: ${CRM_SITE_ADDRESS:?set CRM_SITE_ADDRESS}
+      ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:-private_ranges}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+      - keycloak
+
+  web:
+    <<: *restart
+    image: ${CRM_IMAGE_REGISTRY:-ghcr.io/fpt-tiennh17}/amazonconnect-crm-web:${CRM_IMAGE_TAG:-latest}
+
+  api:
+    <<: *restart
+    image: ${CRM_IMAGE_REGISTRY:-ghcr.io/fpt-tiennh17}/amazonconnect-crm-api:${CRM_IMAGE_TAG:-latest}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://crm_app:${CRM_DB_PASSWORD:?set CRM_DB_PASSWORD}@postgres:5432/crm
+      OIDC_ISSUER: ${CRM_PUBLIC_URL:?set CRM_PUBLIC_URL}/auth/realms/crm
+      OIDC_JWKS_URL: http://keycloak:8080/auth/realms/crm/protocol/openid-connect/certs
+      OIDC_ALLOWED_CLIENTS: crm-web
+      CRM_BOOTSTRAP_TENANT_SLUG: ${CRM_BOOTSTRAP_TENANT_SLUG:-demo}
+      CRM_BOOTSTRAP_TENANT_NAME: ${CRM_BOOTSTRAP_TENANT_NAME:-Demo}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    <<: *restart
+    image: ${CRM_IMAGE_REGISTRY:-ghcr.io/fpt-tiennh17}/amazonconnect-crm-worker:${CRM_IMAGE_TAG:-latest}
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  keycloak:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: ${CRM_PUBLIC_URL}/auth
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?set KC_BOOTSTRAP_ADMIN_PASSWORD}
+      # Placeholders used by keycloak/realm-crm.json (first import only).
+      CRM_PUBLIC_URL: ${CRM_PUBLIC_URL}
+      CRM_BOOTSTRAP_TENANT_SLUG: ${CRM_BOOTSTRAP_TENANT_SLUG:-demo}
+      CRM_BOOTSTRAP_ADMIN_EMAIL: ${CRM_BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
+      CRM_BOOTSTRAP_ADMIN_PASSWORD: ${CRM_BOOTSTRAP_ADMIN_PASSWORD:?set CRM_BOOTSTRAP_ADMIN_PASSWORD}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    <<: *restart
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # TCP check: during first-run init Postgres only listens on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d crm"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  redis_data:

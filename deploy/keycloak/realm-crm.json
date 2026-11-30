@@ -1,0 +1,94 @@
+{
+  "realm": "crm",
+  "displayName": "amazonConnect CRM",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 900,
+  "passwordPolicy": "length(12) and upperCase(1) and lowerCase(1) and digits(1) and notUsername and passwordHistory(5)",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["vi", "en"],
+  "defaultLocale": "vi",
+  "roles": {
+    "realm": [
+      { "name": "platform_admin", "description": "Vận hành nền tảng, quản trị mọi tenant" },
+      { "name": "tenant_admin", "description": "Quản trị một tenant: cấu hình Amazon Connect, người dùng, audit" },
+      { "name": "supervisor", "description": "Giám sát agent và hàng chờ" },
+      { "name": "agent", "description": "Điện thoại viên / nhân viên chăm sóc khách hàng" },
+      { "name": "qa", "description": "Kiểm soát chất lượng, nghe lại ghi âm theo quyền" }
+    ]
+  },
+  "groups": [
+    {
+      "name": "tenants",
+      "subGroups": [{ "name": "${CRM_BOOTSTRAP_TENANT_SLUG}" }]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "crm-web",
+      "name": "CRM Web",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "rootUrl": "${CRM_PUBLIC_URL}",
+      "baseUrl": "/",
+      "redirectUris": ["${CRM_PUBLIC_URL}/*"],
+      "webOrigins": ["${CRM_PUBLIC_URL}"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${CRM_PUBLIC_URL}/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "tenant-groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "true",
+            "claim.name": "groups",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "email": "${CRM_BOOTSTRAP_ADMIN_EMAIL}",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "CRM",
+      "lastName": "Admin",
+      "realmRoles": ["platform_admin", "tenant_admin"],
+      "groups": ["/tenants/${CRM_BOOTSTRAP_TENANT_SLUG}"],
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CRM_BOOTSTRAP_ADMIN_PASSWORD}",
+          "temporary": true
+        }
+      ]
+    }
+  ]
+}
