@@ -15,6 +15,11 @@ const schema = z.object({
   /** Comma-separated client ids (azp claim) whose tokens the API accepts. */
   OIDC_ALLOWED_CLIENTS: z.string().default('crm-web'),
   TRUST_PROXY: bool.default(true),
+  /**
+   * Lets agents generate simulated contacts from the softphone panel (demos, training,
+   * testing without an Amazon Connect instance). Simulated records are flagged as such.
+   */
+  CRM_ENABLE_CCP_SIMULATOR: bool.default(false),
   CRM_BOOTSTRAP_TENANT_SLUG: z.string().optional(),
   CRM_BOOTSTRAP_TENANT_NAME: z.string().optional(),
 });

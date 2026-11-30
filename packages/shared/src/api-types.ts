@@ -10,6 +10,7 @@ export interface MeResponse {
     id: string;
     slug: string;
     name: string;
+    defaultCountry: string;
   };
   tenants: string[];
   roles: Role[];
@@ -25,6 +26,7 @@ export interface ConnectInstanceDto {
   ctrStreamArn: string | null;
   agentEventStreamArn: string | null;
   recordingBucket: string | null;
+  ssoLoginUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }

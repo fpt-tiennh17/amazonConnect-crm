@@ -11,10 +11,18 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput & node --watch dist/main.js",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-kinesis": "^3.1180.0",
+    "@crm/shared": "workspace:*",
     "bullmq": "^6.7.10",
-    "ioredis": "^6.1.0"
+    "ioredis": "^6.1.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "vitest": "^5.1.2"
   }
 }

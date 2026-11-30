@@ -7,21 +7,40 @@ import { AuthGuard } from './auth/auth.guard';
 import { OidcService } from './auth/oidc.service';
 import { ConnectInstancesController } from './connect-instances/connect-instances.controller';
 import { ConnectInstancesService } from './connect-instances/connect-instances.service';
+import { CustomersController } from './customers/customers.controller';
+import { CustomersService } from './customers/customers.service';
 import { DbModule } from './db/db.module';
+import { DispositionsController } from './dispositions/dispositions.controller';
+import { DispositionsService } from './dispositions/dispositions.service';
 import { HealthController } from './health/health.controller';
+import { InteractionsController } from './interactions/interactions.controller';
+import { InteractionsService } from './interactions/interactions.service';
+import { SoftphoneController } from './softphone/softphone.controller';
 import { TenantsService } from './tenants/tenants.service';
 import { MeController } from './users/me.controller';
 import { UsersService } from './users/users.service';
 
 @Module({
   imports: [DbModule],
-  controllers: [HealthController, MeController, AuditController, ConnectInstancesController],
+  controllers: [
+    HealthController,
+    MeController,
+    AuditController,
+    ConnectInstancesController,
+    SoftphoneController,
+    CustomersController,
+    DispositionsController,
+    InteractionsController,
+  ],
   providers: [
     OidcService,
     TenantsService,
     UsersService,
     AuditService,
     ConnectInstancesService,
+    CustomersService,
+    DispositionsService,
+    InteractionsService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

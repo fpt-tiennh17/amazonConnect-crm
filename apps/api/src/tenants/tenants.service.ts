@@ -8,6 +8,7 @@ export interface TenantRecord {
   slug: string;
   name: string;
   status: string;
+  defaultCountry: string;
 }
 
 const CACHE_TTL_MS = 60_000;
@@ -24,7 +25,13 @@ export class TenantsService {
     if (hit && hit.expires > Date.now()) return hit.value;
 
     const [row] = await this.db
-      .select({ id: tenants.id, slug: tenants.slug, name: tenants.name, status: tenants.status })
+      .select({
+        id: tenants.id,
+        slug: tenants.slug,
+        name: tenants.name,
+        status: tenants.status,
+        defaultCountry: tenants.defaultCountry,
+      })
       .from(tenants)
       .where(eq(tenants.slug, slug))
       .limit(1);

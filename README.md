@@ -2,15 +2,15 @@
 
 CRM mã nguồn mở cho contact center, tích hợp sẵn **Amazon Connect**, tập trung vào ngành **bán lẻ** và **tài chính – ngân hàng**, triển khai trên **VPS / private cloud**.
 
-> Trạng thái: **P0 – Nền tảng** (SSO, multi-tenant, RBAC, audit log, đóng gói Docker, CI/CD).
-> Lộ trình và thiết kế: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Triển khai: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+> Trạng thái: **P1 – Agent Desktop**.
+> Lộ trình và thiết kế: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Triển khai: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · SSO cho CCP: [docs/SSO-AMAZON-CONNECT.md](docs/SSO-AMAZON-CONNECT.md)
 
 ## Tính năng theo lộ trình
 
 | Phase | Tính năng |
 |---|---|
 | **P0** ✅ | Monorepo, Docker Compose, CI/CD, SSO (Keycloak), multi-tenant (Postgres RLS), RBAC, audit log |
-| P1 | Embedded CCP, Screen Pop, Click-to-Call, Call History, Customer 360, Call Disposition |
+| **P1** ✅ | Embedded CCP, Screen Pop, Click-to-Call, Call History (CCP + CTR từ Kinesis), Customer 360, Call Disposition, giả lập cuộc gọi |
 | P2 | Case Management, Recording Integration, Real-time Dashboard |
 | P3 | Outbound Campaign (dialer tự xây), Omnichannel (Voice, Chat, Task, Email, SMS) |
 

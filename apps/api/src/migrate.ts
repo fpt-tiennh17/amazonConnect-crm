@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { isValidTenantSlug } from '@crm/shared';
 import { Client } from 'pg';
 import { loadConfig } from './config/config';
+import { DEFAULT_DISPOSITIONS } from './dispositions/defaults';
 
 const LOCK_ID = 727_001;
 const MIGRATIONS_DIR = join(__dirname, '..', 'migrations');
@@ -66,11 +67,38 @@ async function main(): Promise<void> {
         [slug, config.CRM_BOOTSTRAP_TENANT_NAME?.trim() || slug],
       );
       if (res.rowCount) console.log(`[migrate] created bootstrap tenant "${slug}"`);
+      await seedDispositions(client, slug);
     }
     console.log('[migrate] database is up to date');
   } finally {
     await client.query('select pg_advisory_unlock($1)', [LOCK_ID]).catch(() => undefined);
     await client.end();
+  }
+}
+
+/** Gives a tenant the default call outcomes, once (only when it has none). */
+async function seedDispositions(client: Client, slug: string): Promise<void> {
+  await client.query('begin');
+  try {
+    await client.query(`select set_config('app.bypass_rls', 'on', true)`);
+    const { rows } = await client.query<{ id: string; n: string }>(
+      'select t.id, (select count(*) from dispositions d where d.tenant_id = t.id) as n from tenants t where t.slug = $1',
+      [slug],
+    );
+    const tenant = rows[0];
+    if (tenant && Number(tenant.n) === 0) {
+      for (const d of DEFAULT_DISPOSITIONS) {
+        await client.query(
+          'insert into dispositions (tenant_id, code, label, requires_note, sort_order) values ($1, $2, $3, $4, $5)',
+          [tenant.id, d.code, d.label, d.requiresNote, d.sortOrder],
+        );
+      }
+      console.log(`[migrate] seeded ${DEFAULT_DISPOSITIONS.length} default dispositions for "${slug}"`);
+    }
+    await client.query('commit');
+  } catch (err) {
+    await client.query('rollback');
+    throw err;
   }
 }
 

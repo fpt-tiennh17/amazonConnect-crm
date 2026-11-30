@@ -22,6 +22,12 @@ export const Permission = {
   ConnectInstanceManage: 'connect-instance:manage',
   AuditRead: 'audit:read',
   UserRead: 'user:read',
+  SoftphoneUse: 'softphone:use',
+  CustomerRead: 'customer:read',
+  CustomerManage: 'customer:manage',
+  InteractionRead: 'interaction:read',
+  InteractionWrite: 'interaction:write',
+  DispositionManage: 'disposition:manage',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -30,10 +36,29 @@ const P = Permission;
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   platform_admin: Object.values(P),
-  tenant_admin: [P.TenantRead, P.ConnectInstanceRead, P.ConnectInstanceManage, P.AuditRead, P.UserRead],
-  supervisor: [P.TenantRead, P.ConnectInstanceRead, P.UserRead],
-  agent: [P.TenantRead],
-  qa: [P.TenantRead, P.UserRead],
+  tenant_admin: [
+    P.TenantRead,
+    P.ConnectInstanceRead,
+    P.ConnectInstanceManage,
+    P.AuditRead,
+    P.UserRead,
+    P.CustomerRead,
+    P.CustomerManage,
+    P.InteractionRead,
+    P.DispositionManage,
+  ],
+  supervisor: [
+    P.TenantRead,
+    P.ConnectInstanceRead,
+    P.UserRead,
+    P.SoftphoneUse,
+    P.CustomerRead,
+    P.CustomerManage,
+    P.InteractionRead,
+    P.InteractionWrite,
+  ],
+  agent: [P.TenantRead, P.SoftphoneUse, P.CustomerRead, P.CustomerManage, P.InteractionRead, P.InteractionWrite],
+  qa: [P.TenantRead, P.UserRead, P.CustomerRead, P.InteractionRead],
 };
 
 /** Keep only roles this product knows about (Keycloak adds default-roles-*, offline_access, ...). */
