@@ -20,7 +20,7 @@ import { loadConfig } from '../config/config';
 import { requirePrincipal, type Principal } from '../context/request-context';
 import type { Tx } from '../db/db.tokens';
 import { TenantDb } from '../db/tenant-db.service';
-import { customers, dispositions, interactions, users } from '../db/schema';
+import { caseInteractions, customers, dispositions, interactions, users } from '../db/schema';
 import { CustomersService } from '../customers/customers.service';
 import type {
   ContactEventParsed,
@@ -205,6 +205,11 @@ export class InteractionsService {
     const p = requirePrincipal();
     const conditions: SQL[] = [];
     if (q.customerId) conditions.push(eq(interactions.customerId, q.customerId));
+    if (q.caseId) {
+      conditions.push(
+        sql`exists (select 1 from ${caseInteractions} ci where ci.interaction_id = ${interactions.id} and ci.case_id = ${q.caseId})`,
+      );
+    }
     if (q.mine) conditions.push(eq(interactions.agentUserId, p.userId));
     if (q.cursor) {
       const c = decodeCursor(q.cursor);

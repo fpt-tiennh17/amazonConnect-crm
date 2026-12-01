@@ -44,6 +44,14 @@ services:
       CRM_BOOTSTRAP_TENANT_SLUG: ${CRM_BOOTSTRAP_TENANT_SLUG:-demo}
       CRM_BOOTSTRAP_TENANT_NAME: ${CRM_BOOTSTRAP_TENANT_NAME:-Demo}
       CRM_ENABLE_CCP_SIMULATOR: ${CRM_ENABLE_CCP_SIMULATOR:-false}
+      # Call recordings are streamed from S3 (s3:GetObject, plus kms:Decrypt if the bucket uses KMS).
+      CRM_RECORDING_TICKET_SECRET: ${CRM_RECORDING_TICKET_SECRET:-}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      CRM_S3_ENDPOINT: ${CRM_S3_ENDPOINT:-}
+      CRM_S3_FORCE_PATH_STYLE: ${CRM_S3_FORCE_PATH_STYLE:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,7 +64,9 @@ services:
       REDIS_URL: redis://redis:6379
       DATABASE_URL: postgres://crm_app:${CRM_DB_PASSWORD}@postgres:5432/crm
       CTR_CONSUMER_ENABLED: ${CTR_CONSUMER_ENABLED:-true}
-      # AWS credentials for Kinesis (CTR). Prefer an instance role / IAM Roles Anywhere;
+      QUEUE_METRICS_ENABLED: ${QUEUE_METRICS_ENABLED:-true}
+      QUEUE_METRICS_INTERVAL_MS: ${QUEUE_METRICS_INTERVAL_MS:-15000}
+      # AWS credentials for Kinesis (CTR) and Connect queue metrics. Prefer an instance role / IAM Roles Anywhere;
       # otherwise set these in .env for a least-privilege IAM user.
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}

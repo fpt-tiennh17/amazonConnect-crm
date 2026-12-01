@@ -25,11 +25,6 @@ export function HomePage({ me }: { me: MeResponse }) {
           </Descriptions.Item>
         </Descriptions>
       </Card>
-      <Card title="Sắp ra mắt (P1 – Agent Desktop)">
-        <Typography.Paragraph style={{ marginBottom: 0 }}>
-          Embedded CCP, Screen Pop, Click-to-Call, Call History, Customer 360 và Call Disposition.
-        </Typography.Paragraph>
-      </Card>
     </Space>
   );
 }

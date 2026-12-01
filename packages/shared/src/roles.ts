@@ -28,6 +28,12 @@ export const Permission = {
   InteractionRead: 'interaction:read',
   InteractionWrite: 'interaction:write',
   DispositionManage: 'disposition:manage',
+  CaseRead: 'case:read',
+  CaseManage: 'case:manage',
+  /** Reassign any case, reopen closed cases, edit SLA policies. */
+  CaseSupervise: 'case:supervise',
+  RecordingListen: 'recording:listen',
+  DashboardView: 'dashboard:view',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -46,6 +52,11 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.CustomerManage,
     P.InteractionRead,
     P.DispositionManage,
+    P.CaseRead,
+    P.CaseManage,
+    P.CaseSupervise,
+    P.RecordingListen,
+    P.DashboardView,
   ],
   supervisor: [
     P.TenantRead,
@@ -56,9 +67,23 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.CustomerManage,
     P.InteractionRead,
     P.InteractionWrite,
+    P.CaseRead,
+    P.CaseManage,
+    P.CaseSupervise,
+    P.RecordingListen,
+    P.DashboardView,
   ],
-  agent: [P.TenantRead, P.SoftphoneUse, P.CustomerRead, P.CustomerManage, P.InteractionRead, P.InteractionWrite],
-  qa: [P.TenantRead, P.UserRead, P.CustomerRead, P.InteractionRead],
+  agent: [
+    P.TenantRead,
+    P.SoftphoneUse,
+    P.CustomerRead,
+    P.CustomerManage,
+    P.InteractionRead,
+    P.InteractionWrite,
+    P.CaseRead,
+    P.CaseManage,
+  ],
+  qa: [P.TenantRead, P.UserRead, P.CustomerRead, P.InteractionRead, P.CaseRead, P.RecordingListen],
 };
 
 /** Keep only roles this product knows about (Keycloak adds default-roles-*, offline_access, ...). */

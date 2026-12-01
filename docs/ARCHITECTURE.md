@@ -1,6 +1,6 @@
 # amazonConnect-crm — Kiến trúc đề xuất
 
-> Trạng thái: **v0.3** (2026-11-30). P0 (mục 10) và P1 – Agent Desktop (mục 11) đã dựng.
+> Trạng thái: **v0.4** (2026-11-30). P0 (mục 10), P1 – Agent Desktop (mục 11) và P2 – Case, Ghi âm, Dashboard (mục 12) đã dựng.
 > Định vị: CRM mã nguồn mở, thương mại hóa được, tập trung **Bán lẻ** và **Tài chính – Ngân hàng**, tích hợp sẵn **Amazon Connect**, triển khai trên **VPS / Private cloud**.
 
 ---
@@ -200,6 +200,30 @@ Số điện thoại lưu chuẩn **E.164**, chuẩn hóa theo `tenants.default_
 - Luồng CCP thật, SSO SAML và đọc Kinesis **chưa được kiểm chứng với AWS thật**. Câu SQL upsert CTR và toàn bộ luồng agent đã kiểm tra qua simulator và dữ liệu CTR tổng hợp.
 
 **Hạn chế đã biết của P0:**
-- Ghi audit diễn ra sau khi request xong. Nếu ghi lỗi thì chỉ log ở mức error, không rollback thao tác. Hash-chain chống sửa ở mức file sẽ bổ sung ở P2.
+- Ghi audit diễn ra sau khi request xong. Nếu ghi lỗi thì chỉ log ở mức error, không rollback thao tác. Hash-chain chống sửa ở mức file **chưa làm** (dự kiến cùng đợt hardening bảo mật).
 - Chỉ có tenant khởi tạo (`CRM_BOOTSTRAP_TENANT_SLUG`). API tạo và quản lý tenant cho `platform_admin` chưa có.
 - Người dùng và vai trò hiện quản lý trực tiếp trong Keycloak admin console.
+
+## 12. P2 – Case, Ghi âm, Dashboard đã triển khai
+
+| Tính năng | Cách làm | Vị trí |
+|---|---|---|
+| **Case Management** | Case đánh số theo tenant (`CASE-000123`), gắn khách hàng và nhiều cuộc gọi. Trạng thái Mới → Đang xử lý → Chờ phản hồi → Đã giải quyết → Đã đóng. Diễn biến (ghi chú nội bộ, đổi trạng thái/ưu tiên/người xử lý) chỉ được ghi thêm, trigger chặn sửa. Tạo case ngay từ cuộc gọi trong softphone dock hoặc từ Customer 360 | `apps/api/src/cases/`, `pages/Case*.tsx` |
+| **SLA** | Hạn phản hồi đầu và hạn giải quyết theo mức ưu tiên, cấu hình theo tenant (`/admin/sla`). Đổi ưu tiên thì tính lại hạn từ lúc tạo. Case tạo trong cuộc gọi coi như đã phản hồi | `case_sla_policies`, `slaState()` trong `packages/shared` |
+| **Phân quyền case** | Agent sửa được case của mình, case chưa giao hoặc case mình tạo; nhận/trả case của chính mình; ghi chú được trên mọi case chưa đóng. Giám sát viên (`case:supervise`) giao cho người khác, mở lại case đã đóng, sửa SLA. Giải quyết/đóng case bắt buộc ghi chú xử lý | `cases.service.ts` |
+| **Recording Integration** | Ghi âm ở nguyên bucket S3 của Amazon Connect. Người có `recording:listen` xin một vé (HMAC, 30 phút, gắn tenant + cuộc gọi + người nghe), mỗi lần xin vé ghi audit `recording.access`. API stream file từ S3, hỗ trợ `Range` để tua. Bucket không bao giờ lộ ra trình duyệt | `apps/api/src/recordings/` |
+| **Real-time Dashboard** | Tự làm mới mỗi 10 giây. Số liệu cuộc gọi hôm nay theo múi giờ tenant, biểu đồ theo giờ, case trễ/sắp trễ SLA, bảng agent (trạng thái CCP báo về mỗi 45 giây, cuộc gọi hiện tại, số cuộc đã xử lý) và hàng chờ Amazon Connect | `apps/api/src/dashboard/`, `pages/DashboardPage.tsx` |
+| **Số liệu hàng chờ** | Worker gọi `ListQueues` + `GetCurrentMetricData` mỗi 15 giây cho mọi instance, lưu ảnh chụp mới nhất. Lỗi AWS hiện ngay trên dashboard | `apps/worker/src/queue-metrics.ts` |
+
+**Quyền IAM cần thêm cho P2:**
+- API: `s3:GetObject` trên bucket ghi âm; `kms:Decrypt` nếu bucket mã hóa bằng KMS.
+- Worker: `connect:ListQueues`, `connect:GetCurrentMetricData` trên instance.
+- Nhiều bản sao API: đặt `CRM_RECORDING_TICKET_SECRET` giống nhau cho mọi bản sao.
+
+**Hạn chế đã biết của P2:**
+- SLA tính theo giờ lịch 24/7: chưa có lịch làm việc, ngày nghỉ, hay tạm dừng SLA khi "Chờ phản hồi".
+- Chưa có thông báo (email/chat) khi case sắp trễ hoặc được giao. Dashboard là nơi duy nhất thấy cảnh báo.
+- Trạng thái agent lấy từ CCP nhúng trong CRM. Agent dùng CCP ngoài CRM không hiện trên bảng agent (số liệu hàng chờ từ Connect thì vẫn đủ). Agent event stream (Kinesis) chưa dùng.
+- Dashboard làm mới bằng polling, chưa dùng WebSocket/SSE.
+- Ghi âm mới kiểm chứng với một server giả lập S3 (đúng giao thức GET + Range, không kiểm chữ ký). `GetCurrentMetricData` mới kiểm chứng đường lỗi (AWS từ chối khóa giả) và phần chuyển đổi dữ liệu bằng unit test, chưa chạy với instance thật.
+- Chưa có Contact Lens (phiên âm, cảm xúc) và chưa có màn hình chấm điểm QA.

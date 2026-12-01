@@ -312,7 +312,7 @@ export function upsertParams(tenantId: string, instanceId: string, m: MappedInte
   ];
 }
 
-async function withPlatform<T>(pool: Pool, fn: (c: import('pg').PoolClient) => Promise<T>): Promise<T> {
+export async function withPlatform<T>(pool: Pool, fn: (c: import('pg').PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('begin');

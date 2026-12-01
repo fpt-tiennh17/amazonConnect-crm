@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Query-side mirror of migrations/*.sql.
@@ -12,6 +12,7 @@ export const tenants = pgTable('tenants', {
   name: text('name').notNull(),
   status: text('status').notNull().default('active'),
   defaultCountry: text('default_country').notNull().default('VN'),
+  timezone: text('timezone').notNull().default('Asia/Ho_Chi_Minh'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -47,6 +48,8 @@ export const connectInstances = pgTable(
     agentEventStreamArn: text('agent_event_stream_arn'),
     recordingBucket: text('recording_bucket'),
     ssoLoginUrl: text('sso_login_url'),
+    metricsCollectedAt: timestamp('metrics_collected_at', { withTimezone: true }),
+    metricsError: text('metrics_error'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -130,6 +133,82 @@ export const interactions = pgTable('interactions', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const caseSlaPolicies = pgTable('case_sla_policies', {
+  tenantId: uuid('tenant_id').notNull(),
+  priority: text('priority').notNull(),
+  firstResponseMinutes: integer('first_response_minutes').notNull(),
+  resolutionMinutes: integer('resolution_minutes').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.priority] })]);
+
+export const caseCounters = pgTable('case_counters', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  lastNumber: bigint('last_number', { mode: 'number' }).notNull(),
+});
+
+export const cases = pgTable('cases', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: uuid('tenant_id').notNull(),
+  number: bigint('number', { mode: 'number' }).notNull(),
+  subject: text('subject').notNull(),
+  description: text('description'),
+  customerId: uuid('customer_id'),
+  category: text('category'),
+  priority: text('priority').notNull().default('normal'),
+  status: text('status').notNull().default('new'),
+  source: text('source').notNull().default('manual'),
+  assigneeUserId: uuid('assignee_user_id'),
+  createdBy: uuid('created_by'),
+  firstResponseDueAt: timestamp('first_response_due_at', { withTimezone: true }),
+  firstRespondedAt: timestamp('first_responded_at', { withTimezone: true }),
+  resolutionDueAt: timestamp('resolution_due_at', { withTimezone: true }),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const caseInteractions = pgTable('case_interactions', {
+  tenantId: uuid('tenant_id').notNull(),
+  caseId: uuid('case_id').notNull(),
+  interactionId: uuid('interaction_id').notNull(),
+  linkedBy: uuid('linked_by'),
+  linkedAt: timestamp('linked_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.caseId, t.interactionId] })]);
+
+export const caseActivities = pgTable('case_activities', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: uuid('tenant_id').notNull(),
+  caseId: uuid('case_id').notNull(),
+  kind: text('kind').notNull(),
+  body: text('body'),
+  data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+  actorUserId: uuid('actor_user_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const agentPresence = pgTable('agent_presence', {
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  state: text('state').notNull(),
+  stateSince: timestamp('state_since', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.userId] })]);
+
+export const connectQueueMetrics = pgTable('connect_queue_metrics', {
+  tenantId: uuid('tenant_id').notNull(),
+  connectInstanceId: uuid('connect_instance_id').notNull(),
+  queueId: text('queue_id').notNull(),
+  queueName: text('queue_name').notNull(),
+  agentsOnline: integer('agents_online').notNull(),
+  agentsAvailable: integer('agents_available').notNull(),
+  agentsOnContact: integer('agents_on_contact').notNull(),
+  agentsAfterContactWork: integer('agents_after_contact_work').notNull(),
+  contactsInQueue: integer('contacts_in_queue').notNull(),
+  oldestContactAgeSec: integer('oldest_contact_age_sec'),
+  collectedAt: timestamp('collected_at', { withTimezone: true }).notNull(),
+}, (t) => [primaryKey({ columns: [t.connectInstanceId, t.queueId] })]);
 
 export const auditLogs = pgTable(
   'audit_logs',

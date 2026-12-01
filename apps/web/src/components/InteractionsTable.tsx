@@ -1,23 +1,28 @@
-import { formatPhone, type InteractionDto, type Page } from '@crm/shared';
+import { formatPhone, Permission, type InteractionDto, type Page } from '@crm/shared';
 import { App, Button, Table, Tag, Tooltip } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { DIRECTION_LABEL, formatDateTime, formatDuration, STATE_TAG } from '../format';
+import { useCan } from '../me';
+import { RecordingButton } from './RecordingButton';
 
 /** Call history with keyset pagination. Used on its own page and inside Customer 360. */
 export function InteractionsTable({
   customerId,
+  caseId,
   mine,
   showCustomer = true,
   reloadKey,
 }: {
   customerId?: string;
+  caseId?: string;
   mine?: boolean;
   showCustomer?: boolean;
   reloadKey?: unknown;
 }) {
   const { message } = App.useApp();
+  const canListen = useCan()(Permission.RecordingListen);
   const [rows, setRows] = useState<InteractionDto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -26,6 +31,7 @@ export function InteractionsTable({
     (from: string | null) => {
       const qs = new URLSearchParams({ limit: '25' });
       if (customerId) qs.set('customerId', customerId);
+      if (caseId) qs.set('caseId', caseId);
       if (mine) qs.set('mine', '1');
       if (from) qs.set('cursor', from);
       setLoading(true);
@@ -37,7 +43,7 @@ export function InteractionsTable({
         .catch((e) => message.error(describeError(e)))
         .finally(() => setLoading(false));
     },
-    [customerId, mine, message],
+    [customerId, caseId, mine, message],
   );
 
   useEffect(() => load(null), [load, reloadKey]);
@@ -102,6 +108,17 @@ export function InteractionsTable({
                 '—'
               ),
           },
+          ...(canListen
+            ? [
+                {
+                  title: 'Ghi âm',
+                  key: 'recording',
+                  width: 70,
+                  render: (_: unknown, r: InteractionDto) =>
+                    r.hasRecording ? <RecordingButton interactionId={r.id} /> : '—',
+                },
+              ]
+            : []),
         ]}
       />
       {cursor && (

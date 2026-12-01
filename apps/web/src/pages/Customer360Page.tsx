@@ -1,12 +1,14 @@
-import { EditOutlined } from '@ant-design/icons';
-import { formatPhone, type CustomerDto } from '@crm/shared';
+import { EditOutlined, PlusOutlined } from '@ant-design/icons';
+import { formatPhone, Permission, type CustomerDto } from '@crm/shared';
 import { Alert, App, Button, Card, Col, Descriptions, Row, Space, Spin, Statistic, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { CallButton } from '../components/CallButton';
+import { CasesTable } from '../components/CasesTable';
 import { InteractionsTable } from '../components/InteractionsTable';
 import { formatDateTime } from '../format';
+import { useCan } from '../me';
 import { useSoftphone } from '../softphone/SoftphoneContext';
 
 export function Customer360Page({ canManage }: { canManage: boolean }) {
@@ -14,6 +16,7 @@ export function Customer360Page({ canManage }: { canManage: boolean }) {
   const navigate = useNavigate();
   const { message } = App.useApp();
   const sp = useSoftphone();
+  const can = useCan();
   const [c, setC] = useState<CustomerDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,6 +101,27 @@ export function Customer360Page({ canManage }: { canManage: boolean }) {
           </Card>
         </Col>
       </Row>
+      {can(Permission.CaseRead) && (
+        <Card
+          title="Case"
+          extra={
+            can(Permission.CaseManage) && (
+              <Button
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  const qs = new URLSearchParams({ customerId: c.id, customerName: c.fullName });
+                  if (onCall && sp.contact?.interaction) qs.set('interactionId', sp.contact.interaction.id);
+                  navigate(`/cases/new?${qs}`);
+                }}
+              >
+                Tạo case
+              </Button>
+            )
+          }
+        >
+          <CasesTable query={{ customerId: c.id }} showCustomer={false} />
+        </Card>
+      )}
       <Card title="Lịch sử tương tác">
         <InteractionsTable customerId={c.id} showCustomer={false} reloadKey={liveKey} />
       </Card>
