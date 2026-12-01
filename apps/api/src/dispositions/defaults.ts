@@ -7,5 +7,6 @@ export const DEFAULT_DISPOSITIONS: { code: string; label: string; requiresNote: 
   { code: 'SALES_NOT_INTERESTED', label: 'Không quan tâm', requiresNote: false, sortOrder: 50 },
   { code: 'NO_ANSWER', label: 'Không nghe máy', requiresNote: false, sortOrder: 60 },
   { code: 'WRONG_NUMBER', label: 'Nhầm số', requiresNote: false, sortOrder: 70 },
+  { code: 'DO_NOT_CALL', label: 'Yêu cầu không gọi lại', requiresNote: false, sortOrder: 80 },
   { code: 'OTHER', label: 'Khác', requiresNote: true, sortOrder: 90 },
 ];

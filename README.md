@@ -2,7 +2,7 @@
 
 CRM mã nguồn mở cho contact center, tích hợp sẵn **Amazon Connect**, tập trung vào ngành **bán lẻ** và **tài chính – ngân hàng**, triển khai trên **VPS / private cloud**.
 
-> Trạng thái: **P2 – Case, Ghi âm, Dashboard**.
+> Trạng thái: **P3 – Outbound Campaign, Omnichannel**.
 > Lộ trình và thiết kế: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Triển khai: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · SSO cho CCP: [docs/SSO-AMAZON-CONNECT.md](docs/SSO-AMAZON-CONNECT.md)
 
 ## Tính năng theo lộ trình
@@ -12,7 +12,7 @@ CRM mã nguồn mở cho contact center, tích hợp sẵn **Amazon Connect**, t
 | **P0** ✅ | Monorepo, Docker Compose, CI/CD, SSO (Keycloak), multi-tenant (Postgres RLS), RBAC, audit log |
 | **P1** ✅ | Embedded CCP, Screen Pop, Click-to-Call, Call History (CCP + CTR từ Kinesis), Customer 360, Call Disposition, giả lập cuộc gọi |
 | **P2** ✅ | Case Management (SLA, phân quyền, diễn biến), Recording Integration (nghe ghi âm từ S3, có audit), Real-time Dashboard |
-| P3 | Outbound Campaign (dialer tự xây), Omnichannel (Voice, Chat, Task, Email, SMS) |
+| **P3** ✅ | Outbound Campaign (dialer tự xây: xem trước + progressive, DNC, Nghị định 91/2020), Omnichannel (Voice, Chat, SMS, Email, Task trong một softphone; gửi SMS, tạo Task) |
 
 ## Kiến trúc
 
@@ -27,7 +27,7 @@ Trình duyệt ──HTTPS──► Caddy ─┬─ /        → web     (React 
 
 ```
 apps/api         NestJS API: auth, RBAC, audit, khách hàng, cuộc gọi, case, ghi âm, dashboard
-apps/worker      Job nền: CTR từ Kinesis, số liệu hàng chờ Connect (dialer ở P3)
+apps/worker      Job nền: CTR từ Kinesis, số liệu hàng chờ Connect, dialer chiến dịch
 apps/web         Giao diện React + Ant Design
 packages/shared  Kiểu dữ liệu, vai trò và quyền dùng chung
 deploy/          docker-compose, Caddy, Keycloak realm, Postgres init

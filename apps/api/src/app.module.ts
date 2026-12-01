@@ -5,7 +5,11 @@ import { AuditInterceptor } from './audit/audit.interceptor';
 import { AuditService } from './audit/audit.service';
 import { AuthGuard } from './auth/auth.guard';
 import { OidcService } from './auth/oidc.service';
+import { CampaignContactsController, CampaignsController, DncController } from './campaigns/campaigns.controller';
+import { CampaignsService } from './campaigns/campaigns.service';
 import { CasesController } from './cases/cases.controller';
+import { ChannelsController } from './channels/channels.controller';
+import { ChannelsService } from './channels/channels.service';
 import { CasesService } from './cases/cases.service';
 import { ConnectInstancesController } from './connect-instances/connect-instances.controller';
 import { ConnectInstancesService } from './connect-instances/connect-instances.service';
@@ -39,6 +43,10 @@ import { UsersService } from './users/users.service';
     CasesController,
     RecordingsController,
     DashboardController,
+    CampaignsController,
+    CampaignContactsController,
+    DncController,
+    ChannelsController,
   ],
   providers: [
     OidcService,
@@ -51,6 +59,8 @@ import { UsersService } from './users/users.service';
     InteractionsService,
     CasesService,
     DashboardService,
+    CampaignsService,
+    ChannelsService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

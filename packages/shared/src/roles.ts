@@ -34,6 +34,12 @@ export const Permission = {
   CaseSupervise: 'case:supervise',
   RecordingListen: 'recording:listen',
   DashboardView: 'dashboard:view',
+  /** Create and run outbound campaigns, manage the DNC list. */
+  CampaignManage: 'campaign:manage',
+  /** Take preview-campaign calls. */
+  CampaignWork: 'campaign:work',
+  /** Send SMS and create Amazon Connect Tasks from the CRM. */
+  ChannelSend: 'channel:send',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -57,6 +63,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.CaseSupervise,
     P.RecordingListen,
     P.DashboardView,
+    P.CampaignManage,
+    P.ChannelSend,
   ],
   supervisor: [
     P.TenantRead,
@@ -72,6 +80,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.CaseSupervise,
     P.RecordingListen,
     P.DashboardView,
+    P.CampaignManage,
+    P.CampaignWork,
+    P.ChannelSend,
   ],
   agent: [
     P.TenantRead,
@@ -82,6 +93,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.InteractionWrite,
     P.CaseRead,
     P.CaseManage,
+    P.CampaignWork,
+    P.ChannelSend,
   ],
   qa: [P.TenantRead, P.UserRead, P.CustomerRead, P.InteractionRead, P.CaseRead, P.RecordingListen],
 };

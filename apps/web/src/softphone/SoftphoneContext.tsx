@@ -1,12 +1,17 @@
 import {
+  ATTEMPT_ATTRIBUTE,
+  CAMPAIGN_ATTRIBUTE,
   normalizePhone,
   PRESENCE_HEARTBEAT_SEC,
+  type CampaignCallContext,
+  type Channel,
   type ContactEvent,
   type ContactEventInput,
   type ContactEventResponse,
   type CustomerSummary,
   type Direction,
   type InteractionDto,
+  type SimOffer,
   type SoftphoneConfig,
 } from '@crm/shared';
 import { App } from 'antd';
@@ -19,12 +24,16 @@ export type ContactPhase = 'ringing' | 'connected' | 'acw';
 
 export interface ActiveContact {
   contactId: string;
+  channel: Channel;
+  /** Phone number (voice, SMS) or e-mail address. */
   phone: string | null;
   direction: Direction;
   phase: ContactPhase;
   simulated: boolean;
   interaction: InteractionDto | null;
   matches: CustomerSummary[];
+  campaign: CampaignCallContext | null;
+  caseId: string | null;
 }
 
 type Status = 'off' | 'loading' | 'ready' | 'error';
@@ -35,14 +44,20 @@ interface SoftphoneApi {
   status: Status;
   error: string | null;
   agentState: string | null;
+  /** Every contact the agent is handling (one call plus chats, tasks, e-mails). */
+  contacts: ActiveContact[];
+  /** The contact shown in the dock. */
   contact: ActiveContact | null;
+  select(contactId: string): void;
+  /** True while a voice contact is ringing, live or in ACW. */
+  onCall: boolean;
   /** Mount point for the CCP iframe (rendered by the dock). */
   ccpContainer: (el: HTMLDivElement | null) => void;
-  dial(phone: string): Promise<void>;
-  simulateIncoming(phone: string): Promise<void>;
+  dial(phone: string, campaign?: CampaignCallContext): Promise<void>;
+  simulateIncoming(endpoint: string, channel?: Channel): Promise<void>;
   simulateAnswer(): Promise<void>;
   simulateHangup(): Promise<void>;
-  submitDisposition(dispositionId: string, note: string | null): Promise<void>;
+  submitDisposition(dispositionId: string, note: string | null, callbackAt?: string | null): Promise<void>;
   linkCustomer(customerId: string): Promise<void>;
   finishContact(): Promise<void>;
 }
@@ -59,6 +74,8 @@ function simContactId(): string {
   return `sim-${crypto.randomUUID()}`;
 }
 
+const SIM_OFFER_POLL_MS = 3_000;
+
 export function SoftphoneProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const { message } = App.useApp();
   const navigate = useNavigate();
@@ -66,11 +83,22 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
   const [status, setStatus] = useState<Status>('off');
   const [error, setError] = useState<string | null>(null);
   const [agentState, setAgentState] = useState<string | null>(null);
-  const [contact, setContact] = useState<ActiveContact | null>(null);
+  const [contacts, setContacts] = useState<ActiveContact[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const session = useRef<CcpSession | null>(null);
-  const contactRef = useRef<ActiveContact | null>(null);
-  contactRef.current = contact;
+  const contactsRef = useRef<ActiveContact[]>([]);
+  contactsRef.current = contacts;
+  /** Preview dialling through the real CCP: the attempt the next outbound call belongs to. */
+  const pendingAttempt = useRef<string | null>(null);
+  const attemptOf = useRef(new Map<string, string>());
+
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = activeId;
+  const active = () => contactsRef.current.find((c) => c.contactId === activeIdRef.current) ?? contactsRef.current[0] ?? null;
+  const patch = useCallback((id: string, fn: (c: ActiveContact) => ActiveContact) => {
+    setContacts((list) => list.map((c) => (c.contactId === id ? fn(c) : c)));
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -82,58 +110,90 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
       });
   }, [enabled]);
 
-  /** Reports an event to the API and keeps the active contact in sync. */
+  /** Reports an event to the API and keeps the contact list in sync. */
   const report = useCallback(
     async (event: ContactEvent, info: Omit<ContactEventInput, 'event'>, phase: ContactPhase) => {
-      const base: ActiveContact = {
+      const existing = contactsRef.current.find((c) => c.contactId === info.contactId);
+      const next: ActiveContact = {
         contactId: info.contactId,
-        phone: info.customerEndpoint ?? null,
-        direction: info.direction ?? 'INBOUND',
+        channel: info.channel ?? existing?.channel ?? 'VOICE',
+        phone: info.customerEndpoint ?? existing?.phone ?? null,
+        direction: info.direction ?? existing?.direction ?? 'INBOUND',
         phase,
         simulated: !!info.simulated,
-        interaction: contactRef.current?.contactId === info.contactId ? contactRef.current.interaction : null,
-        matches: contactRef.current?.contactId === info.contactId ? contactRef.current.matches : [],
+        interaction: existing?.interaction ?? null,
+        matches: existing?.matches ?? [],
+        campaign: existing?.campaign ?? null,
+        caseId: existing?.caseId ?? null,
       };
-      setContact(base);
+      setContacts((list) => (existing ? list.map((c) => (c.contactId === info.contactId ? next : c)) : [...list, next]));
+      if (!existing) setActiveId(info.contactId);
       try {
         const res = await api<ContactEventResponse>('/interactions/events', {
           method: 'POST',
           body: JSON.stringify({ ...info, event, occurredAt: new Date().toISOString() }),
         });
-        const matches = event === 'incoming' ? res.matches : base.matches;
-        setContact((c) => (c?.contactId === info.contactId ? { ...c, interaction: res.interaction, matches } : c));
+        const matches = event === 'incoming' ? res.matches : next.matches;
+        patch(info.contactId, (c) => ({
+          ...c,
+          interaction: res.interaction,
+          matches,
+          campaign: res.campaign ?? c.campaign,
+          caseId: res.caseId ?? c.caseId,
+        }));
         return { ...res, matches };
       } catch (e) {
-        message.error(`Không ghi nhận được sự kiện cuộc gọi: ${(e as Error).message}`);
+        message.error(`Không ghi nhận được sự kiện liên hệ: ${(e as Error).message}`);
         return null;
       }
     },
-    [message],
+    [message, patch],
   );
 
-  /** Screen pop: one match opens Customer 360, none opens the new-customer form. */
+  /**
+   * Screen pop: a case Task opens the case; a campaign call opens its customer; an
+   * inbound contact with one match opens Customer 360, none opens the new-customer form.
+   */
   const screenPop = useCallback(
-    (res: ContactEventResponse | null, phone: string | null, direction: Direction) => {
-      if (!res || direction === 'OUTBOUND') return;
+    (res: ContactEventResponse | null, endpoint: string | null, direction: Direction) => {
+      if (!res) return;
+      if (res.caseId) return navigate(`/cases/${res.caseId}`);
       const linked = res.interaction.customerId;
+      if (res.campaign) {
+        if (linked) navigate(`/customers/${linked}`);
+        return;
+      }
+      if (direction === 'OUTBOUND') return;
       if (linked) navigate(`/customers/${linked}`);
-      else if (res.matches.length === 0) navigate(`/customers/new${phone ? `?phone=${encodeURIComponent(phone)}` : ''}`);
+      else if (res.matches.length === 0 && endpoint) {
+        const key = endpoint.includes('@') ? 'email' : 'phone';
+        navigate(`/customers/new?${key}=${encodeURIComponent(endpoint)}`);
+      }
       // Several matches: the dock lists them and the agent picks one.
     },
     [navigate],
   );
 
   const toInput = useCallback(
-    (info: CcpContactInfo): Omit<ContactEventInput, 'event'> => ({
-      contactId: info.contactId,
-      initialContactId: info.initialContactId,
-      channel: info.channel,
-      direction: info.direction,
-      customerEndpoint: info.phone,
-      queueName: info.queueName,
-      attributes: info.attributes,
-      connectInstanceId: config?.instance?.id ?? null,
-    }),
+    (info: CcpContactInfo): Omit<ContactEventInput, 'event'> => {
+      let attemptId = attemptOf.current.get(info.contactId) ?? null;
+      if (!attemptId && pendingAttempt.current && info.channel === 'VOICE' && info.direction === 'OUTBOUND') {
+        attemptId = pendingAttempt.current;
+        pendingAttempt.current = null;
+        attemptOf.current.set(info.contactId, attemptId);
+      }
+      return {
+        contactId: info.contactId,
+        initialContactId: info.initialContactId,
+        channel: info.channel,
+        direction: info.direction,
+        customerEndpoint: info.endpoint,
+        queueName: info.queueName,
+        attributes: info.attributes,
+        connectInstanceId: config?.instance?.id ?? null,
+        campaignAttemptId: attemptId,
+      };
+    },
     [config],
   );
 
@@ -148,10 +208,13 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
         onReady: () => setStatus('ready'),
         onAgentState: setAgentState,
         onIncoming: (info) =>
-          void report('incoming', toInput(info), 'ringing').then((r) => screenPop(r, info.phone, info.direction)),
+          void report('incoming', toInput(info), 'ringing').then((r) => screenPop(r, info.endpoint, info.direction)),
         onConnected: (info) => void report('connected', toInput(info), 'connected'),
         onEnded: (info) => void report('ended', toInput(info), 'acw'),
-        onDestroyed: (id) => setContact((c) => (c?.contactId === id ? null : c)),
+        onDestroyed: (id) => {
+          attemptOf.current.delete(id);
+          setContacts((list) => list.filter((c) => c.contactId !== id));
+        },
       },
     )
       .then((s) => {
@@ -163,83 +226,161 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
       });
   }, [config, container, report, screenPop, toInput]);
 
-  const requireIdle = () => {
-    if (contactRef.current) throw new Error('Đang có cuộc gọi. Hoàn tất cuộc gọi hiện tại trước.');
+  const onCall = contacts.some((c) => c.channel === 'VOICE');
+  const requireNoCall = () => {
+    if (contactsRef.current.some((c) => c.channel === 'VOICE')) {
+      throw new Error('Đang có cuộc gọi. Hoàn tất cuộc gọi hiện tại trước.');
+    }
   };
 
   const dial = useCallback(
-    async (raw: string) => {
+    async (raw: string, campaign?: CampaignCallContext) => {
       const phone = normalizePhone(raw, config?.defaultCountry ?? 'VN');
       if (!phone) throw new Error('Số điện thoại không hợp lệ');
-      requireIdle();
-      if (session.current) return session.current.dial(phone);
+      requireNoCall();
+      if (session.current) {
+        pendingAttempt.current = campaign?.attemptId ?? null;
+        try {
+          await session.current.dial(phone);
+        } catch (e) {
+          pendingAttempt.current = null;
+          throw e;
+        }
+        return;
+      }
       if (config?.simulatorEnabled) {
         const contactId = simContactId();
-        await report(
-          'incoming',
-          { contactId, direction: 'OUTBOUND', customerEndpoint: phone, simulated: true, channel: 'VOICE' },
-          'ringing',
-        );
-        await report('connected', { contactId, direction: 'OUTBOUND', customerEndpoint: phone, simulated: true }, 'connected');
+        const base = {
+          contactId,
+          direction: 'OUTBOUND' as const,
+          customerEndpoint: phone,
+          simulated: true,
+          channel: 'VOICE' as const,
+          campaignAttemptId: campaign?.attemptId ?? null,
+        };
+        const res = await report('incoming', base, 'ringing');
+        await report('connected', base, 'connected');
+        if (res?.campaign?.contact.customerId) navigate(`/customers/${res.campaign.contact.customerId}`);
         return;
       }
       throw new Error('Softphone chưa sẵn sàng');
     },
-    [config, report],
+    [config, report, navigate],
   );
 
   const simulateIncoming = useCallback(
-    async (raw: string) => {
-      requireIdle();
-      const phone = normalizePhone(raw, config?.defaultCountry ?? 'VN') ?? raw;
+    async (raw: string, channel: Channel = 'VOICE') => {
+      if (channel === 'VOICE') requireNoCall();
+      const isEmail = raw.includes('@');
+      const endpoint = isEmail ? raw.trim().toLowerCase() : (normalizePhone(raw, config?.defaultCountry ?? 'VN') ?? raw);
       const res = await report(
         'incoming',
-        { contactId: simContactId(), direction: 'INBOUND', customerEndpoint: phone, simulated: true, channel: 'VOICE', queueName: 'Simulator' },
+        {
+          contactId: simContactId(),
+          direction: 'INBOUND',
+          customerEndpoint: endpoint,
+          simulated: true,
+          channel,
+          queueName: 'Simulator',
+        },
         'ringing',
       );
-      screenPop(res, phone, 'INBOUND');
+      screenPop(res, endpoint, 'INBOUND');
     },
     [config, report, screenPop],
   );
 
   const simEvent = useCallback(
     async (event: ContactEvent, phase: ContactPhase) => {
-      const c = contactRef.current;
+      const c = active();
       if (!c?.simulated) return;
-      await report(event, { contactId: c.contactId, direction: c.direction, customerEndpoint: c.phone, simulated: true }, phase);
+      await report(
+        event,
+        {
+          contactId: c.contactId,
+          direction: c.direction,
+          customerEndpoint: c.phone,
+          simulated: true,
+          channel: c.channel,
+          campaignAttemptId: c.campaign?.attemptId ?? null,
+        },
+        phase,
+      );
     },
     [report],
   );
 
-  const submitDisposition = useCallback(async (dispositionId: string, note: string | null) => {
-    const c = contactRef.current;
-    if (!c?.interaction) throw new Error('Chưa có tương tác để phân loại');
-    const updated = await api<InteractionDto>(`/interactions/${c.interaction.id}/disposition`, {
-      method: 'PUT',
-      body: JSON.stringify({ dispositionId, note }),
-    });
-    setContact((cur) => (cur?.contactId === c.contactId ? { ...cur, interaction: updated } : cur));
-  }, []);
+  const submitDisposition = useCallback(
+    async (dispositionId: string, note: string | null, callbackAt?: string | null) => {
+      const c = active();
+      if (!c?.interaction) throw new Error('Chưa có tương tác để phân loại');
+      const updated = await api<InteractionDto>(`/interactions/${c.interaction.id}/disposition`, {
+        method: 'PUT',
+        body: JSON.stringify({ dispositionId, note, callbackAt: callbackAt ?? null }),
+      });
+      patch(c.contactId, (cur) => ({ ...cur, interaction: updated }));
+    },
+    [patch],
+  );
 
-  const linkCustomer = useCallback(async (customerId: string) => {
-    const c = contactRef.current;
-    if (!c?.interaction) return;
-    const updated = await api<InteractionDto>(`/interactions/${c.interaction.id}/customer`, {
-      method: 'PUT',
-      body: JSON.stringify({ customerId }),
-    });
-    setContact((cur) => (cur?.contactId === c.contactId ? { ...cur, interaction: updated, matches: [] } : cur));
-  }, []);
+  const linkCustomer = useCallback(
+    async (customerId: string) => {
+      const c = active();
+      if (!c?.interaction) return;
+      const updated = await api<InteractionDto>(`/interactions/${c.interaction.id}/customer`, {
+        method: 'PUT',
+        body: JSON.stringify({ customerId }),
+      });
+      patch(c.contactId, (cur) => ({ ...cur, interaction: updated, matches: [] }));
+    },
+    [patch],
+  );
 
   const finishContact = useCallback(async () => {
-    const c = contactRef.current;
+    const c = active();
     if (!c) return;
-    if (!c.interaction?.disposition) throw new Error('Chọn kết quả cuộc gọi trước khi kết thúc');
+    if (!c.interaction?.disposition) throw new Error('Chọn kết quả trước khi kết thúc');
     if (!c.simulated && session.current) await session.current.clearContact(c.contactId);
-    setContact(null);
+    setContacts((list) => list.filter((x) => x.contactId !== c.contactId));
+    setActiveId((id) => (id === c.contactId ? (contactsRef.current.find((x) => x.contactId !== c.contactId)?.contactId ?? null) : id));
   }, []);
 
-  // Presence for the supervisor dashboard: the CCP agent state, or a derived one in simulator mode.
+  // Simulator: take calls the progressive dialer offers while the agent is free.
+  const simulator = !config?.instance && !!config?.simulatorEnabled;
+  useEffect(() => {
+    if (!enabled || !simulator || onCall) return;
+    let stopped = false;
+    const poll = async () => {
+      try {
+        const { offer } = await api<{ offer: (SimOffer['context'] & { contactId: string }) | null }>('/softphone/sim-offer');
+        if (stopped || !offer || contactsRef.current.some((c) => c.channel === 'VOICE')) return;
+        const res = await report(
+          'incoming',
+          {
+            contactId: offer.contactId,
+            channel: 'VOICE',
+            direction: 'OUTBOUND',
+            customerEndpoint: offer.contact.phone,
+            simulated: true,
+            queueName: offer.campaignName,
+            attributes: { [CAMPAIGN_ATTRIBUTE]: offer.campaignId, [ATTEMPT_ATTRIBUTE]: offer.attemptId },
+          },
+          'ringing',
+        );
+        screenPop(res, offer.contact.phone, 'OUTBOUND');
+      } catch {
+        // Next poll retries.
+      }
+    };
+    const t = setInterval(() => void poll(), SIM_OFFER_POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+  }, [enabled, simulator, onCall, report, screenPop]);
+
+  // Presence for the supervisor dashboard and the simulated dialer.
+  const voice = contacts.find((c) => c.channel === 'VOICE');
   const presenceState = !enabled
     ? null
     : config?.instance
@@ -247,8 +388,8 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
         ? agentState
         : null
       : config?.simulatorEnabled
-        ? contact
-          ? contact.phase === 'acw'
+        ? voice
+          ? voice.phase === 'acw'
             ? 'AfterCallWork'
             : 'Busy'
           : 'Available'
@@ -263,6 +404,8 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
     return () => clearInterval(t);
   }, [presenceState]);
 
+  const contact = contacts.find((c) => c.contactId === activeId) ?? contacts[0] ?? null;
+
   const value = useMemo<SoftphoneApi>(
     () => ({
       enabled,
@@ -270,7 +413,10 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
       status: config?.instance ? status : config ? 'off' : status,
       error,
       agentState: config?.instance ? agentState : config?.simulatorEnabled ? 'Simulator' : null,
+      contacts,
       contact,
+      select: setActiveId,
+      onCall,
       ccpContainer: setContainer,
       dial,
       simulateIncoming,
@@ -280,7 +426,7 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
       linkCustomer,
       finishContact,
     }),
-    [enabled, config, status, error, agentState, contact, dial, simulateIncoming, simEvent, submitDisposition, linkCustomer, finishContact],
+    [enabled, config, status, error, agentState, contacts, contact, onCall, dial, simulateIncoming, simEvent, submitDisposition, linkCustomer, finishContact],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

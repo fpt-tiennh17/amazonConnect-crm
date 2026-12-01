@@ -22,6 +22,8 @@ export interface CtrRecord {
   Recording?: { Location?: string | null } | null;
   Recordings?: { Location?: string | null }[] | null;
   Attributes?: Record<string, string> | null;
+  /** connect:Subtype = connect:SMS for SMS conversations (chat channel). */
+  SegmentAttributes?: Record<string, { ValueString?: string | null } | null> | null;
   InstanceARN?: string | null;
 }
 
@@ -67,8 +69,9 @@ const MAX_ATTRIBUTES = 50;
 /** Returns null for records this CRM does not store (unknown channel, missing ids). */
 export function mapCtr(ctr: CtrRecord, defaultCountry: string): MappedInteraction | null {
   if (!ctr?.ContactId) return null;
-  const channel = CHANNEL_MAP[String(ctr.Channel ?? '').toUpperCase()];
+  let channel = CHANNEL_MAP[String(ctr.Channel ?? '').toUpperCase()];
   if (!channel) return null;
+  if (channel === 'CHAT' && ctr.SegmentAttributes?.['connect:Subtype']?.ValueString === 'connect:SMS') channel = 'SMS';
 
   const startedAt = date(ctr.InitiationTimestamp);
   if (!startedAt) return null;
@@ -86,7 +89,9 @@ export function mapCtr(ctr: CtrRecord, defaultCountry: string): MappedInteractio
   const customerEndpoint =
     ctr.CustomerEndpoint?.Type === 'TELEPHONE_NUMBER'
       ? (normalizePhone(rawEndpoint, defaultCountry) ?? rawEndpoint)
-      : rawEndpoint;
+      : ctr.CustomerEndpoint?.Type === 'EMAIL_ADDRESS'
+        ? (rawEndpoint?.toLowerCase() ?? null)
+        : rawEndpoint;
 
   const recordingLocation = ctr.Recording?.Location ?? ctr.Recordings?.find((r) => r?.Location)?.Location ?? null;
 

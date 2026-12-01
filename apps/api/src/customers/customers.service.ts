@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { normalizePhone, type CustomerDto, type CustomerSummary } from '@crm/shared';
-import { and, asc, count, desc, eq, ilike, inArray, max, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, max, or, sql } from 'drizzle-orm';
 import { requirePrincipal } from '../context/request-context';
 import type { Tx } from '../db/db.tokens';
 import { TenantDb } from '../db/tenant-db.service';
@@ -162,6 +162,16 @@ export class CustomersService {
       await this.replacePhones(tx, id, principal.tenant.id, phones);
     });
     return this.get(id);
+  }
+
+  /** Exact (case-insensitive) e-mail match, for e-mail and chat contacts. */
+  async lookupByEmailTx(tx: Tx, email: string): Promise<CustomerSummary[]> {
+    const rows = await tx
+      .select()
+      .from(customers)
+      .where(sql`lower(${customers.email}) = lower(${email})`)
+      .limit(20);
+    return this.withPrimaryPhones(tx, rows);
   }
 
   async summaryTx(tx: Tx, id: string): Promise<CustomerSummary | null> {

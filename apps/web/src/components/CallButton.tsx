@@ -11,7 +11,7 @@ export function CallButton({ phone, label }: { phone: string; label?: string }) 
   if (!sp.enabled) return null;
 
   const ready = sp.status === 'ready' || (!sp.config?.instance && !!sp.config?.simulatorEnabled);
-  const disabledReason = !ready ? 'Softphone chưa sẵn sàng' : sp.contact ? 'Đang có cuộc gọi' : null;
+  const disabledReason = !ready ? 'Softphone chưa sẵn sàng' : sp.onCall ? 'Đang có cuộc gọi' : null;
 
   const call = async () => {
     setBusy(true);

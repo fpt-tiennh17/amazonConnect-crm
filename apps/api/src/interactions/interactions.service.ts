@@ -6,8 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ATTEMPT_ATTRIBUTE,
+  CAMPAIGN_ATTRIBUTE,
+  CASE_ATTRIBUTE,
   CUSTOMER_ID_ATTRIBUTE,
   normalizePhone,
+  type CampaignCallContext,
   Role,
   type ContactEventResponse,
   type CustomerSummary,
@@ -21,6 +25,7 @@ import { requirePrincipal, type Principal } from '../context/request-context';
 import type { Tx } from '../db/db.tokens';
 import { TenantDb } from '../db/tenant-db.service';
 import { caseInteractions, customers, dispositions, interactions, users } from '../db/schema';
+import { CampaignsService } from '../campaigns/campaigns.service';
 import { CustomersService } from '../customers/customers.service';
 import type {
   ContactEventParsed,
@@ -76,6 +81,8 @@ function toDto(r: Joined): InteractionDto {
     disposedAt: i.disposedAt?.toISOString() ?? null,
     hasRecording: !!i.recordingLocation,
     simulated: i.simulated,
+    summary: i.summary,
+    campaignId: UUID_RE.test(i.attributes?.[CAMPAIGN_ATTRIBUTE] ?? '') ? i.attributes[CAMPAIGN_ATTRIBUTE] : null,
   };
 }
 
@@ -90,6 +97,16 @@ function decodeCursor(cursor: string): { startedAt: Date; id: string } {
   return { startedAt, id };
 }
 
+/** Phone numbers in E.164, e-mail addresses lower-cased, anything else as given. */
+function endpointOf(input: ContactEventParsed, country: string): string | null {
+  const raw = input.customerEndpoint?.trim() || null;
+  const fromAttrs = input.attributes.customerPhone ?? input.attributes.phone ?? input.attributes.email ?? null;
+  const value = raw ?? (input.channel === 'CHAT' || input.channel === 'TASK' ? fromAttrs : null);
+  if (!value) return null;
+  if (value.includes('@')) return value.toLowerCase();
+  return normalizePhone(value, country) ?? value;
+}
+
 /** Supervisors may act on any interaction of the tenant; agents only on their own. */
 function canActOnOthers(p: Principal): boolean {
   return p.roles.includes(Role.Supervisor) || p.roles.includes(Role.PlatformAdmin);
@@ -100,6 +117,7 @@ export class InteractionsService {
   constructor(
     private readonly tenantDb: TenantDb,
     private readonly customers: CustomersService,
+    private readonly campaigns: CampaignsService,
   ) {}
 
   /**
@@ -122,7 +140,9 @@ export class InteractionsService {
     const claimed = input.occurredAt ? Date.parse(input.occurredAt) : NaN;
     const ts = new Date(Math.abs(claimed - now) <= MAX_CLOCK_SKEW_MS ? claimed : now);
     const tsSql = sql`${ts.toISOString()}::timestamptz`;
-    const endpoint = normalizePhone(input.customerEndpoint, p.tenant.defaultCountry) ?? input.customerEndpoint ?? null;
+    const endpoint = endpointOf(input, p.tenant.defaultCountry);
+    const attemptId = input.campaignAttemptId ?? input.attributes[ATTEMPT_ATTRIBUTE] ?? null;
+    const caseAttr = input.attributes[CASE_ATTRIBUTE];
 
     return this.tenantDb.run(async (tx) => {
       // 1. Which customer is this? Contact Flow attribute first, then the caller's number.
@@ -133,6 +153,9 @@ export class InteractionsService {
         customerId = attrCustomer;
       } else if (endpoint?.startsWith('+')) {
         matches = await this.customers.lookupByPhoneTx(tx, endpoint);
+        if (matches.length === 1) customerId = matches[0].id;
+      } else if (endpoint?.includes('@')) {
+        matches = await this.customers.lookupByEmailTx(tx, endpoint);
         if (matches.length === 1) customerId = matches[0].id;
       }
 
@@ -189,15 +212,38 @@ export class InteractionsService {
 
       if (!row) throw new ConflictException('Contact này thuộc về agent khác');
 
+      // Outbound campaign call (preview: id from the browser; dialer: Connect contact attribute).
+      let campaign: CampaignCallContext | null = null;
+      if (attemptId && UUID_RE.test(attemptId)) {
+        campaign = await this.campaigns.onContactEvent(tx, attemptId, input.event, input.contactId, row.id, p.userId);
+        if (campaign?.contact.customerId) {
+          await tx
+            .update(interactions)
+            .set({ customerId: sql`coalesce(${interactions.customerId}, ${campaign.contact.customerId}::uuid)` })
+            .where(eq(interactions.id, row.id));
+        }
+      }
+      // Task created for a case: link it so it shows on the case.
+      let caseId: string | null = null;
+      if (caseAttr && UUID_RE.test(caseAttr)) {
+        const linked = await tx.execute(
+          sql`insert into case_interactions (tenant_id, case_id, interaction_id, linked_by)
+              select ${p.tenant.id}, c.id, ${row.id}, ${p.userId} from cases c where c.id = ${caseAttr}
+              on conflict do nothing returning case_id`,
+        );
+        const exists = linked.rows.length || (await tx.execute(sql`select 1 from cases where id = ${caseAttr}`)).rows.length;
+        if (exists) caseId = caseAttr;
+      }
+
       const dto = await this.getTx(tx, row.id);
-      if (input.event !== 'incoming') return { interaction: dto, matches: [] };
+      if (input.event !== 'incoming') return { interaction: dto, matches: [], campaign, caseId };
       // The row may already have been linked (earlier event, CTR, or manual link).
       const linked = dto.customerId ?? customerId;
       if (linked && !matches.some((m) => m.id === linked)) {
         const summary = await this.customers.summaryTx(tx, linked);
         matches = summary ? [summary] : matches;
       }
-      return { interaction: dto, matches };
+      return { interaction: dto, matches, campaign, caseId };
     });
   }
 
@@ -211,6 +257,8 @@ export class InteractionsService {
       );
     }
     if (q.mine) conditions.push(eq(interactions.agentUserId, p.userId));
+    if (q.channel) conditions.push(eq(interactions.channel, q.channel));
+    if (q.campaignId) conditions.push(sql`${interactions.attributes}->>${CAMPAIGN_ATTRIBUTE} = ${q.campaignId}`);
     if (q.cursor) {
       const c = decodeCursor(q.cursor);
       conditions.push(
@@ -259,6 +307,7 @@ export class InteractionsService {
           updatedAt: new Date(),
         })
         .where(eq(interactions.id, id));
+      await this.campaigns.onDisposition(tx, id, d.code, input.callbackAt);
       return this.getTx(tx, id);
     });
   }

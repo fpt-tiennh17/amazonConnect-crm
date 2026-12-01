@@ -33,11 +33,14 @@ const schema = z.object({
   /** S3-compatible endpoint override (MinIO, testing). Leave empty for AWS. */
   CRM_S3_ENDPOINT: blankAsUnset(z.string().url()),
   CRM_S3_FORCE_PATH_STYLE: bool.default(false),
+  /** Base URL of the CRM for links sent to Amazon Connect (Task references). Defaults to the OIDC issuer's origin. */
+  CRM_PUBLIC_URL: blankAsUnset(z.string().url()),
   CRM_BOOTSTRAP_TENANT_SLUG: z.string().optional(),
   CRM_BOOTSTRAP_TENANT_NAME: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof schema> & {
+  publicUrl: string;
   oidcJwksUrl: string;
   oidcAllowedClients: string[];
 };
@@ -54,6 +57,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const c = parsed.data;
   cached = {
     ...c,
+    publicUrl: (c.CRM_PUBLIC_URL ?? new URL(c.OIDC_ISSUER, 'http://localhost').origin).replace(/\/$/, ''),
     oidcJwksUrl: c.OIDC_JWKS_URL || `${c.OIDC_ISSUER.replace(/\/$/, '')}/protocol/openid-connect/certs`,
     oidcAllowedClients: c.OIDC_ALLOWED_CLIENTS.split(',')
       .map((s) => s.trim())

@@ -1,6 +1,6 @@
 # amazonConnect-crm — Kiến trúc đề xuất
 
-> Trạng thái: **v0.4** (2026-11-30). P0 (mục 10), P1 – Agent Desktop (mục 11) và P2 – Case, Ghi âm, Dashboard (mục 12) đã dựng.
+> Trạng thái: **v0.5** (2026-12-01). P0 (mục 10), P1 – Agent Desktop (mục 11), P2 – Case, Ghi âm, Dashboard (mục 12) và P3 – Outbound Campaign, Omnichannel (mục 13) đã dựng.
 > Định vị: CRM mã nguồn mở, thương mại hóa được, tập trung **Bán lẻ** và **Tài chính – Ngân hàng**, tích hợp sẵn **Amazon Connect**, triển khai trên **VPS / Private cloud**.
 
 ---
@@ -227,3 +227,28 @@ Số điện thoại lưu chuẩn **E.164**, chuẩn hóa theo `tenants.default_
 - Dashboard làm mới bằng polling, chưa dùng WebSocket/SSE.
 - Ghi âm mới kiểm chứng với một server giả lập S3 (đúng giao thức GET + Range, không kiểm chữ ký). `GetCurrentMetricData` mới kiểm chứng đường lỗi (AWS từ chối khóa giả) và phần chuyển đổi dữ liệu bằng unit test, chưa chạy với instance thật.
 - Chưa có Contact Lens (phiên âm, cảm xúc) và chưa có màn hình chấm điểm QA.
+
+## 13. P3 – Outbound Campaign, Omnichannel đã triển khai
+
+| Tính năng | Cách làm | Vị trí |
+|---|---|---|
+| **Chiến dịch gọi ra** | Hai mục đích: *quảng cáo* (áp Nghị định 91/2020) và *chăm sóc / nhắc nợ / thông báo*. Hai cách quay số: *xem trước* (agent lấy khách, đọc dữ liệu, bấm Gọi qua CCP) và *tự động – progressive*. Danh sách gọi nhập từ CSV (cột `phone` bắt buộc, các cột khác hiện cho agent) hoặc theo phân khúc khách hàng. Kịch bản hiện trong softphone | `apps/api/src/campaigns/`, `pages/Campaign*.tsx` |
+| **Dialer tự xây** | Worker chạy mỗi 2 giây: số cuộc cần gọi = số agent rảnh trong queue (`GetCurrentMetricData`) × hệ số (1–3) − số cuộc đang gọi. Chọn khách bằng `FOR UPDATE SKIP LOCKED` (chạy nhiều worker vẫn an toàn), gọi `StartOutboundVoiceContact` với `ClientToken` = id lượt gọi (không gọi trùng khi retry) và thuộc tính `crmCampaignId`, `crmAttemptId` để CRM hiện thông tin chiến dịch. Theo dõi cuộc gọi bằng `DescribeContact` (không phụ thuộc Kinesis). Lỗi cấu hình/IAM thì tự tạm dừng chiến dịch và hiện lỗi | `apps/worker/src/dialer.ts` |
+| **Gọi lại** | Không nghe máy, máy bận, lỗi, khách gác máy khi chờ: tự xếp gọi lại sau khoảng chờ. Agent chọn kết quả nằm trong "kết quả cần gọi lại" thì được hẹn giờ gọi lại cụ thể. Hết số lần gọi tối đa thì dừng | `nextContactState()` trong `packages/shared` |
+| **Tuân thủ** | Chiến dịch quảng cáo: chỉ gọi 08:00–17:00 (kiểm ở form, API và dialer), mỗi số tối đa 1 cuộc quảng cáo / 24 giờ trên mọi chiến dịch của tenant. Danh sách DNC theo tenant áp cho mọi chiến dịch; agent chọn "Yêu cầu không gọi lại" thì số tự vào DNC | `dnc_numbers`, `pages/DncPage.tsx` |
+| **Omnichannel trong softphone** | Agent xử lý đồng thời một cuộc gọi và nhiều chat, SMS, email, Task (chuyển qua lại bằng tab). Screen pop theo số điện thoại hoặc email; Task tạo cho case mở thẳng case; cuộc gọi chiến dịch mở khách của chiến dịch. SMS của Amazon Connect (chat subtype `connect:SMS`) được ghi là kênh SMS | `softphone/`, `interactions.service.ts`, `worker/src/ctr.ts` |
+| **Gửi SMS** | Từ Customer 360, qua AWS End User Messaging `SendTextMessage`. Đếm ký tự / số tin (tiếng Việt có dấu 70 ký tự/tin). Tin gửi đi nằm trong lịch sử tương tác | `apps/api/src/channels/` |
+| **Tạo Task** | Từ Customer 360 hoặc case: `StartTaskContact` qua contact flow cấu hình trên instance, kèm link về case/khách hàng và thuộc tính `crmCaseId`. Task tự gắn vào case | `apps/api/src/channels/` |
+
+**Cấu hình cần thêm trên instance Amazon Connect (màn hình Amazon Connect của CRM):** contact flow cho Task, số/brandname gửi SMS (End User Messaging). Mỗi chiến dịch tự động cần Queue ID, contact flow gọi ra và số hiển thị.
+
+**Quyền IAM cần thêm cho P3:**
+- Worker: `connect:StartOutboundVoiceContact`, `connect:DescribeContact` (cùng `connect:GetCurrentMetricData` đã có).
+- API: `connect:StartTaskContact`; `sms-voice:SendTextMessage` trên origination identity.
+
+**Hạn chế đã biết của P3:**
+- Chưa có predictive dialer và nhận diện máy trả lời tự động (AMD). Hệ số >1 có thể làm khách phải chờ agent.
+- Khung giờ quảng cáo và giới hạn 24 giờ được hệ thống áp dụng; việc có **sự đồng ý nhận quảng cáo** của khách và đối chiếu **DNC quốc gia** (đăng ký qua 5656) là trách nhiệm của đơn vị – danh sách DNC quốc gia cần nhập định kỳ vào CRM. Cần pháp chế rà soát lại nếu Nghị định 91/2020 được thay thế.
+- Agent làm chiến dịch xem trước qua CCP: CCP không gắn được thuộc tính vào cuộc gọi do agent bấm, nên CRM ghép cuộc gọi với lượt gọi theo thứ tự (cuộc gọi ra kế tiếp của agent).
+- Chưa gửi email từ CRM (agent trả lời email trong CCP), chưa có Zalo OA / Facebook Messenger.
+- Dialer, SMS và Task mới kiểm chứng với chế độ giả lập; `StartOutboundVoiceContact`, `DescribeContact`, `StartTaskContact`, `SendTextMessage` chưa chạy với tài khoản AWS thật.

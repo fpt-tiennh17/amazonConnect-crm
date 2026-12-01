@@ -33,6 +33,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, describeError } from '../api';
+import { CreateTaskButton } from '../components/ChannelActions';
 import { CustomerPicker } from '../components/CustomerPicker';
 import { InteractionsTable } from '../components/InteractionsTable';
 import {
@@ -344,13 +345,23 @@ export function CaseDetailPage() {
       </Row>
 
       <Card
-        title="Cuộc gọi liên quan"
+        title="Liên hệ liên quan"
         extra={
-          canLinkLive && (
-            <Button icon={<LinkOutlined />} loading={busy} onClick={() => void linkLive()}>
-              Gắn cuộc gọi hiện tại
-            </Button>
-          )
+          <Space>
+            {c.can.edit && c.status !== 'closed' && (
+              <CreateTaskButton
+                caseId={c.id}
+                customerId={c.customer?.id ?? null}
+                defaultName={`${formatCaseNumber(c.number)}: ${c.subject}`}
+                onCreated={() => void api<CaseDto>(`/cases/${id}`).then(setC)}
+              />
+            )}
+            {canLinkLive && (
+              <Button icon={<LinkOutlined />} loading={busy} onClick={() => void linkLive()}>
+                Gắn liên hệ hiện tại
+              </Button>
+            )}
+          </Space>
         }
       >
         <InteractionsTable caseId={c.id} reloadKey={c.interactionIds.join(',')} />
