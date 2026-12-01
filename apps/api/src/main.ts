@@ -9,7 +9,8 @@ import { requestContextMiddleware } from './context/request-context';
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // rawBody: the Zalo webhook signature is computed over the exact request body.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
   // Behind Caddy: trust exactly one proxy hop so req.ip is the client address.
   app.set('trust proxy', config.TRUST_PROXY ? 1 : false);

@@ -94,7 +94,16 @@ Nên diễn tập khôi phục định kỳ trên một máy khác.
 
 Đặt `SMTP_URL` (ví dụ `smtp://user:pass@smtp.example.com:587`) và `SMTP_FROM` để worker gửi email cho thông báo (giao case, case sắp trễ/trễ SLA, chiến dịch tự dừng). Tenant admin bật/tắt email trên trang **Hệ thống**. Không có SMTP thì chỉ có thông báo trong app.
 
-## 5b. Kiểm tra trước khi đưa vào sử dụng
+## 5b. Kết nối Zalo Official Account
+
+1. Đặt `CRM_DATA_KEY` trong `deploy/.env` (một lần, giữ cố định; mất khóa thì phải kết nối lại OA), rồi `docker compose up -d api worker`.
+2. Trên developers.zalo.me: tạo ứng dụng, liên kết với OA, bật quyền gửi tin tư vấn và lấy thông tin người dùng.
+3. Trong CRM, **Kênh nhắn tin → Thêm OA**: nhập OA ID, App ID, App secret key, OA secret key.
+4. Mở dòng của OA, chép **Callback URL** vào cấu hình đăng nhập của ứng dụng Zalo và **Webhook URL** vào cấu hình Webhook (chọn sự kiện `user_send_*`, `oa_send_text`, `follow`, `unfollow`).
+5. Bấm **Kết nối Zalo OA** và đồng ý cấp quyền. Trạng thái chuyển "Hoạt động"; worker tự làm mới token.
+6. Nhắn thử từ một tài khoản Zalo tới OA: tin hiện trong menu **Zalo**.
+
+## 5c. Kiểm tra trước khi đưa vào sử dụng
 
 1. Trang **Amazon Connect** → **Kiểm tra kết nối** cho từng instance: mọi mục phải *Đạt* (hoặc *Bỏ qua* với lý do hợp lý).
 2. Trang **Hệ thống**: mọi thành phần xanh, có bản sao lưu đầu tiên.

@@ -44,6 +44,7 @@ export const CHANNEL_ICON: Record<Channel, ReactNode> = {
   SMS: <MessageOutlined />,
   TASK: <FileTextOutlined />,
   EMAIL: <MailOutlined />,
+  ZALO: <MessageOutlined />,
 };
 
 const PHASE: Record<ContactPhase, { color: string; label: string }> = {

@@ -1,6 +1,10 @@
 import {
   ApartmentOutlined,
   AuditOutlined,
+  BarChartOutlined,
+  CommentOutlined,
+  MessageOutlined,
+  StarOutlined,
   CloudServerOutlined,
   MonitorOutlined,
   UsergroupAddOutlined,
@@ -25,6 +29,7 @@ import { NotificationBell } from './components/NotificationBell';
 import { MeContext } from './me';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { CampaignDetailPage } from './pages/CampaignDetailPage';
+import { ChannelsPage } from './pages/ChannelsPage';
 import { CampaignFormPage } from './pages/CampaignFormPage';
 import { CampaignsPage } from './pages/CampaignsPage';
 import { CampaignWorkPage } from './pages/CampaignWorkPage';
@@ -40,10 +45,14 @@ import { DispositionsPage } from './pages/DispositionsPage';
 import { DncPage } from './pages/DncPage';
 import { HomePage } from './pages/HomePage';
 import { InteractionsPage } from './pages/InteractionsPage';
+import { MyQaPage, QaPage } from './pages/QaPage';
+import { QaEvaluationPage } from './pages/QaEvaluationPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { SlaPoliciesPage } from './pages/SlaPoliciesPage';
 import { SystemPage } from './pages/SystemPage';
 import { TenantsPage } from './pages/TenantsPage';
 import { UsersPage } from './pages/UsersPage';
+import { ZaloInboxPage } from './pages/ZaloInboxPage';
 import { SoftphoneProvider } from './softphone/SoftphoneContext';
 import { SoftphoneDock } from './softphone/SoftphoneDock';
 
@@ -94,15 +103,21 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
     can(Permission.DashboardView) && { key: '/dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
     can(Permission.CaseRead) && { key: '/cases', icon: <ProfileOutlined />, label: 'Case' },
     can(Permission.CustomerRead) && { key: '/customers', icon: <TeamOutlined />, label: 'Khách hàng' },
+    can(Permission.ChannelSend) && { key: '/inbox/zalo', icon: <MessageOutlined />, label: 'Zalo' },
     can(Permission.InteractionRead) && { key: '/interactions', icon: <HistoryOutlined />, label: 'Lịch sử tương tác' },
     can(Permission.CampaignWork) && { key: '/campaigns/work', icon: <PhoneOutlined />, label: 'Gọi chiến dịch' },
     can(Permission.CampaignManage) && { key: '/campaigns', icon: <NotificationOutlined />, label: 'Chiến dịch' },
+    can(Permission.ReportView) && { key: '/reports', icon: <BarChartOutlined />, label: 'Báo cáo' },
+    can(Permission.QaEvaluate) && { key: '/qa', icon: <StarOutlined />, label: 'Chất lượng (QA)' },
+    can(Permission.QaSelf) &&
+      !can(Permission.QaEvaluate) && { key: '/qa/mine', icon: <StarOutlined />, label: 'Đánh giá của tôi' },
     can(Permission.DispositionManage) && { key: '/admin/dispositions', icon: <TagsOutlined />, label: 'Kết quả cuộc gọi' },
     can(Permission.ConnectInstanceRead) && {
       key: '/admin/connect-instances',
       icon: <CloudServerOutlined />,
       label: 'Amazon Connect',
     },
+    can(Permission.ChannelManage) && { key: '/admin/channels', icon: <CommentOutlined />, label: 'Kênh nhắn tin' },
     can(Permission.UserManage) && { key: '/admin/users', icon: <UsergroupAddOutlined />, label: 'Người dùng' },
     can(Permission.AuditRead) && { key: '/admin/audit-logs', icon: <AuditOutlined />, label: 'Nhật ký kiểm toán' },
     can(Permission.SystemView) && { key: '/admin/system', icon: <MonitorOutlined />, label: 'Hệ thống' },
@@ -199,6 +214,14 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
             )}
             {can(Permission.AuditRead) && <Route path="/admin/audit-logs" element={<AuditLogsPage />} />}
             {can(Permission.UserManage) && <Route path="/admin/users" element={<UsersPage />} />}
+            {can(Permission.ChannelManage) && <Route path="/admin/channels" element={<ChannelsPage />} />}
+            {can(Permission.ChannelSend) && <Route path="/inbox/zalo" element={<ZaloInboxPage />} />}
+            {can(Permission.ReportView) && <Route path="/reports" element={<ReportsPage />} />}
+            {can(Permission.QaEvaluate) && <Route path="/qa" element={<QaPage />} />}
+            {can(Permission.QaSelf) && <Route path="/qa/mine" element={<MyQaPage />} />}
+            {(can(Permission.QaEvaluate) || can(Permission.QaSelf)) && (
+              <Route path="/qa/evaluations/:id" element={<QaEvaluationPage />} />
+            )}
             {can(Permission.SystemView) && <Route path="/admin/system" element={<SystemPage />} />}
             {can(Permission.TenantManage) && <Route path="/platform/tenants" element={<TenantsPage />} />}
             <Route path="*" element={<Navigate to="/" replace />} />

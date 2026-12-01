@@ -2,7 +2,8 @@
 import type { CampaignCallContext } from './outbound';
 
 /** SMS is an Amazon Connect chat with subtype connect:SMS, or a message sent from the CRM. */
-export const CHANNELS = ['VOICE', 'CHAT', 'SMS', 'TASK', 'EMAIL'] as const;
+/** ZALO conversations come from the Zalo OA webhook, never from the CCP. */
+export const CHANNELS = ['VOICE', 'CHAT', 'SMS', 'TASK', 'EMAIL', 'ZALO'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 export const DIRECTIONS = ['INBOUND', 'OUTBOUND', 'TRANSFER', 'CALLBACK', 'API', 'OTHER'] as const;

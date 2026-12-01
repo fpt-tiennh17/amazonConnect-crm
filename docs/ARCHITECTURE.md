@@ -1,6 +1,6 @@
 # amazonConnect-crm — Kiến trúc đề xuất
 
-> Trạng thái: **v0.6** (2026-12-01). P0 (mục 10), P1 – Agent Desktop (mục 11), P2 – Case, Ghi âm, Dashboard (mục 12), P3 – Outbound Campaign, Omnichannel (mục 13) và P4 – Sẵn sàng vận hành (mục 14) đã dựng.
+> Trạng thái: **v0.7** (2026-12-01). P0 (mục 10), P1 – Agent Desktop (mục 11), P2 – Case, Ghi âm, Dashboard (mục 12), P3 – Outbound Campaign, Omnichannel (mục 13) P4 – Sẵn sàng vận hành (mục 14) và P5 – Báo cáo, QA, Zalo OA (mục 15) đã dựng.
 > Định vị: CRM mã nguồn mở, thương mại hóa được, tập trung **Bán lẻ** và **Tài chính – Ngân hàng**, tích hợp sẵn **Amazon Connect**, triển khai trên **VPS / Private cloud**.
 
 ---
@@ -145,7 +145,8 @@ amazonConnect-crm/
 | **P2 — Vận hành** | Case Management, Recording Integration, Real-time Dashboard | Supervisor và QA dùng được |
 | **P3 — Mở rộng** | Outbound Campaign, Omnichannel (Chat, Task, Email, SMS, Zalo) | Sẵn sàng bán thương mại |
 | **P4 — Sẵn sàng vận hành** | Kiểm tra kết nối AWS, audit chống sửa, SLA giờ làm việc, thông báo, quản trị người dùng/tenant, sao lưu, giám sát | Đưa lên production |
-| **P5 — Nghiệp vụ** (dự kiến) | Báo cáo/phân tích, QA + Contact Lens, Zalo OA, quản lý đồng ý nhận quảng cáo, knowledge base | Mở rộng giá trị |
+| **P5 — Nghiệp vụ** | Báo cáo/phân tích, QA + Contact Lens, Zalo OA | Mở rộng giá trị |
+| **P6** (dự kiến) | Quản lý đồng ý nhận quảng cáo, nhập DNC quốc gia, knowledge base, Facebook Messenger | |
 
 ---
 
@@ -283,4 +284,30 @@ Số điện thoại lưu chuẩn **E.164**, chuẩn hóa theo `tenants.default_
 - Thông báo dùng polling 30 giây; chưa có WebSocket/SSE (dashboard cũng vậy). Chưa có tùy chọn tắt từng loại thông báo theo người dùng.
 - Kiểm tra kết nối chạy bằng credentials của API; nếu worker dùng credentials khác (không phải cấu hình mặc định) thì quyền của worker không được kiểm tra.
 - Vẫn chưa chạy với tài khoản AWS thật; toàn bộ P4 đã kiểm tra trên Docker local (Keycloak, Postgres thật; AWS bằng khóa giả).
+
+## 15. P5 – Báo cáo, QA, Zalo OA đã triển khai
+
+| Tính năng | Cách làm | Vị trí |
+|---|---|---|
+| **Báo cáo** | Menu **Báo cáo** (`report:view`: tenant admin, giám sát, QA). Khoảng ngày theo múi giờ tenant (tối đa 366 ngày), các mốc nhanh. Bốn báo cáo: **Tương tác** (tổng, vào/ra, trả lời/nhỡ, AHT, tỷ lệ ghi kết quả, theo ngày/kênh/giờ, kết quả cuộc gọi, **FCR** = tương tác vào của khách đã biết mà khách không liên hệ lại trong 7 ngày); **Năng suất agent** (đã xử lý, nhỡ, tổng thời gian, AHT, case giải quyết, điểm QA); **Chiến dịch** (danh sách, chờ/hoàn tất/hết lượt/DNC, lượt gọi, tỷ lệ kết nối, phân bố kết quả); **SLA case** (đạt phản hồi đầu, đạt hạn xử lý, thời gian giải quyết theo ưu tiên và phân loại). Xuất **CSV UTF-8 có BOM** (Excel mở đúng tiếng Việt). Dữ liệu giả lập bị loại trừ, trừ khi máy chủ bật chế độ giả lập (môi trường demo) | `apps/api/src/reports/`, `pages/ReportsPage.tsx` |
+| **QA – phiếu chấm** | Mục → tiêu chí; mỗi tiêu chí *Đạt/Không* hoặc *thang 1–5*, có trọng số; tiêu chí Đạt/Không có thể là **lỗi nghiêm trọng** (không đạt thì cả phiếu 0 điểm). Điểm quy về 100, "N/A" không tính. Mỗi đánh giá lưu **bản chụp** phiếu nên sửa phiếu không đổi điểm cũ. Tenant có sẵn một phiếu mẫu | `computeQaScore()` trong `packages/shared/src/p5.ts`, `components/QaFormEditor.tsx` |
+| **QA – chấm điểm** | Người chấm (`qa:evaluate`) lọc tương tác đã kết thúc theo ngày, chỉ chưa chấm, hoặc **lấy mẫu ngẫu nhiên**; nghe ghi âm và xem Contact Lens ngay trên trang chấm; lưu nháp hoặc gửi. Không tự chấm tương tác của mình. Agent (`qa:self`) nhận thông báo, xem đánh giá của mình, **xác nhận** hoặc **khiếu nại** (bắt buộc lý do); người chấm sửa và gửi lại. Điểm QA vào báo cáo năng suất | `apps/api/src/qa/`, `pages/QaPage.tsx`, `pages/QaEvaluationPage.tsx` |
+| **Contact Lens** | Đọc kết quả phân tích sau cuộc gọi trong bucket ghi âm (`Analysis/Voice[/Redacted]/YYYY/MM/DD/<contactId>_analysis_*.json`, cùng gốc với `CallRecordings/`), ưu tiên bản đã che PII. Hiện cảm xúc tổng (agent/khách), thời gian nói, im lặng, ngắt lời, danh mục và phiên âm có cảm xúc từng câu. Kết quả được lưu đệm (`interaction_analyses`); "chưa có" được thử lại sau 10 phút | `qa/contact-lens.service.ts` |
+| **Zalo OA – kết nối** | Menu **Kênh nhắn tin** (`channel:manage`). Khai báo OA ID, App ID, App secret, OA secret key; bí mật và token được **mã hóa AES-256-GCM** bằng `CRM_DATA_KEY`. Nút **Kết nối Zalo OA** chạy OAuth v4 + PKCE (callback `/api/zalo/oauth/callback`), hoặc dán refresh token lấy thủ công. Worker làm mới access token trước khi hết hạn (refresh token dùng một lần, khóa dòng để không dùng trùng) | `apps/api/src/zalo/zalo-accounts.service.ts`, `worker/src/zalo-tokens.ts`, `pages/ChannelsPage.tsx` |
+| **Zalo OA – webhook** | `POST /api/webhooks/zalo/<token>` (token ngẫu nhiên theo OA). Kiểm chữ ký `X-ZEvent-Signature` = sha256(appId + body gốc + timestamp + OA secret key). Nhận tin văn bản và tệp/ảnh/sticker/vị trí, tin OA gửi từ công cụ của Zalo (để lịch sử đủ), follow/unfollow. Tin trùng (retry) bị bỏ qua theo `msg_id` | `zalo.controller.ts`, `zalo-events.ts` |
+| **Zalo OA – hộp thư** | Menu **Zalo** (`channel:send`). Hội thoại = một tương tác kênh `ZALO`, mở từ tin đầu của khách đến khi agent kết thúc; tin mới sau đó mở hội thoại mới. Lọc *Chờ nhận / Của tôi / Đang mở / Đã xong*, đếm tin chưa trả lời, tự làm mới 4 giây. Nhận xử lý, trả lời (chặn sau **7 ngày** từ tin cuối của khách theo chính sách tin tư vấn của Zalo), gắn khách hàng (áp cho mọi hội thoại sau của người dùng Zalo đó), kết thúc kèm kết quả. Tin gửi lỗi vẫn hiện trong hội thoại kèm lỗi. Hội thoại Zalo nằm trong lịch sử tương tác và Customer 360 | `zalo-inbox.service.ts`, `pages/ZaloInboxPage.tsx` |
+| **Giả lập** | Khi máy chủ bật `CRM_ENABLE_CCP_SIMULATOR`: tạo **OA giả lập** và nút "Giả lập tin đến" trong hộp thư (không gọi Zalo) | |
+
+**Quyền mới:** `report:view` (tenant admin, giám sát, QA), `qa:evaluate` (tenant admin, giám sát, QA), `qa:self` (agent), `channel:manage` (tenant admin).
+
+**Cấu hình mới:** `CRM_DATA_KEY` (API và worker, cùng giá trị). Ứng dụng Zalo cần: liên kết OA, quyền gửi tin tư vấn và đọc thông tin người dùng, Webhook URL và Callback URL lấy từ trang Kênh nhắn tin.
+
+**Quyền IAM thêm cho Contact Lens (API):** `s3:ListBucket` trên bucket ghi âm (prefix `Analysis/`), cùng `s3:GetObject` (đã có) và `kms:Decrypt` nếu bucket mã hóa.
+
+**Hạn chế đã biết của P5:**
+- Báo cáo tính trực tiếp trên bảng giao dịch; với hàng triệu tương tác cần bảng tổng hợp theo ngày (materialized view) hoặc kho dữ liệu riêng.
+- FCR là xấp xỉ theo khách hàng đã nhận diện và mọi kênh vào; chưa phân biệt cùng một vấn đề.
+- Contact Lens chỉ đọc kết quả **sau cuộc gọi**; phân tích thời gian thực (cảnh báo cho giám sát khi khách bực) chưa làm. Chưa kiểm chứng với tệp Contact Lens thật (mới kiểm tra bằng tệp mẫu theo định dạng tài liệu AWS).
+- Zalo: mới gửi **văn bản**; chưa gửi ảnh/tệp, chưa gửi tin ZNS (tin chăm sóc ngoài 7 ngày, cần mẫu được Zalo duyệt). Chưa kiểm chứng với OA thật (đã kiểm tra chữ ký, OAuth/PKCE và định dạng sự kiện bằng unit test theo tài liệu Zalo, luồng hộp thư bằng OA giả lập).
+- Đổi `CRM_DATA_KEY` làm mất khả năng giải mã bí mật đã lưu: phải nhập lại và kết nối lại OA.
 

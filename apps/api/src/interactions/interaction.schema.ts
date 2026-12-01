@@ -8,7 +8,7 @@ export const contactEventInput = z.object({
   event: z.enum(CONTACT_EVENTS),
   contactId: z.string().trim().regex(CONTACT_ID_RE, 'contactId không hợp lệ'),
   initialContactId: z.string().trim().regex(CONTACT_ID_RE).nullish(),
-  channel: z.enum(CHANNELS).default('VOICE'),
+  channel: z.enum(CHANNELS).exclude(['ZALO']).default('VOICE'),
   direction: z.enum(DIRECTIONS).default('INBOUND'),
   customerEndpoint: z.string().trim().max(320).nullish(),
   queueName: z.string().trim().max(200).nullish(),

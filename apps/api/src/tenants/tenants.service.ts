@@ -9,6 +9,7 @@ export interface TenantRecord {
   name: string;
   status: string;
   defaultCountry: string;
+  timezone: string;
 }
 
 const CACHE_TTL_MS = 60_000;
@@ -35,6 +36,7 @@ export class TenantsService {
         name: tenants.name,
         status: tenants.status,
         defaultCountry: tenants.defaultCountry,
+        timezone: tenants.timezone,
       })
       .from(tenants)
       .where(eq(tenants.slug, slug))

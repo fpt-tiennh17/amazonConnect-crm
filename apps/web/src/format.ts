@@ -80,6 +80,7 @@ export const CHANNEL_TAG: Record<Channel, { color: string; label: string }> = {
   SMS: { color: 'geekblue', label: 'SMS' },
   TASK: { color: 'purple', label: 'Task' },
   EMAIL: { color: 'magenta', label: 'Email' },
+  ZALO: { color: 'blue', label: 'Zalo' },
 };
 
 export const CAMPAIGN_STATUS_TAG: Record<CampaignStatus, { color: string; label: string }> = {
@@ -129,4 +130,25 @@ export function stateTag(channel: Channel, state: InteractionState): { color: st
     missed: 'Không ai nhận',
   };
   return { color: STATE_TAG[state].color, label: labels[state] };
+}
+
+/** "12,5%" or "—". */
+export function formatPercent(v: number | null | undefined, digits = 1): string {
+  return v == null ? '—' : `${(v * 100).toLocaleString('vi-VN', { maximumFractionDigits: digits })}%`;
+}
+
+/** Downloads rows as a CSV that Excel opens with Vietnamese text intact (UTF-8 BOM). */
+export function downloadCsv(filename: string, header: string[], rows: (string | number | null | undefined)[][]): void {
+  const cell = (v: string | number | null | undefined) => {
+    const s = v == null ? '' : String(v);
+    return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const text = [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+  const blob = new Blob(['\ufeff', text], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

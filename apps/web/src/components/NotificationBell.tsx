@@ -2,7 +2,9 @@ import {
   BellOutlined,
   ClockCircleOutlined,
   ExclamationCircleOutlined,
+  MessageOutlined,
   PauseCircleOutlined,
+  StarOutlined,
   UserAddOutlined,
 } from '@ant-design/icons';
 import type { NotificationDto, NotificationKind, NotificationPage } from '@crm/shared';
@@ -20,6 +22,8 @@ const ICON: Record<NotificationKind, ReactNode> = {
   case_sla_breached: <ExclamationCircleOutlined style={{ color: '#ff4d4f' }} />,
   case_first_response_breached: <ExclamationCircleOutlined style={{ color: '#ff4d4f' }} />,
   campaign_paused: <PauseCircleOutlined style={{ color: '#fa8c16' }} />,
+  qa_submitted: <StarOutlined style={{ color: '#722ed1' }} />,
+  qa_disputed: <MessageOutlined style={{ color: '#fa541c' }} />,
   system: <BellOutlined />,
 };
 

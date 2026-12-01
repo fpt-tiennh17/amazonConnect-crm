@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  DEFAULT_QA_FORM,
   DEFAULT_SLA_POLICIES,
   Role,
   TENANT_GROUP_PREFIX,
@@ -134,5 +135,9 @@ export class PlatformTenantsService {
         insert into case_sla_policies (tenant_id, priority, first_response_minutes, resolution_minutes)
         values (${tenantId}::uuid, ${p.priority}, ${p.firstResponseMinutes}, ${p.resolutionMinutes})`);
     }
+    await tx.execute(sql`
+      insert into qa_forms (tenant_id, name, description, sections)
+      values (${tenantId}::uuid, ${DEFAULT_QA_FORM.name}, ${DEFAULT_QA_FORM.description ?? null},
+              ${JSON.stringify(DEFAULT_QA_FORM.sections)}::jsonb)`);
   }
 }
