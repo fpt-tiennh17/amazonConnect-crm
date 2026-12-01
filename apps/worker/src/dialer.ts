@@ -270,6 +270,16 @@ export class Dialer {
             camp.id,
             msg,
           ]);
+          // Tell whoever created the campaign (and supervisors) that it stopped.
+          await c.query(
+            `insert into notifications (tenant_id, user_id, kind, title, body, link)
+             select $1, u.id, 'campaign_paused', 'Chiến dịch "' || $3 || '" đã tự tạm dừng', $4, '/campaigns/' || $2
+               from users u
+              where u.tenant_id = $1
+                and (u.id = (select created_by from campaigns where id = $2::uuid)
+                     or u.roles && array['supervisor', 'tenant_admin']::text[])`,
+            [camp.tenant_id, camp.id, camp.name, msg],
+          );
         } else {
           await c.query('update campaign_attempts set error = $2 where id = $1', [contact.attempt_id, msg]);
           await settleAttempt(c, contact.attempt_id, 'failed');

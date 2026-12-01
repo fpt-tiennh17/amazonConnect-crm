@@ -41,6 +41,7 @@ import {
   CASE_SOURCE_LABEL,
   CASE_STATUS_TAG,
   formatDateTime,
+  formatMinutes,
   formatSpan,
 } from '../format';
 import { useMe } from '../me';
@@ -60,8 +61,12 @@ function describeActivity(a: CaseActivityDto): string {
       return `tạo case${d.assigneeName ? `, giao cho ${d.assigneeName}` : ''}`;
     case 'comment':
       return 'ghi chú';
-    case 'status':
-      return `chuyển trạng thái ${CASE_STATUS_TAG[d.from as CaseStatus]?.label ?? d.from} → ${CASE_STATUS_TAG[d.to as CaseStatus]?.label ?? d.to}`;
+    case 'status': {
+      const base = `chuyển trạng thái ${CASE_STATUS_TAG[d.from as CaseStatus]?.label ?? d.from} → ${CASE_STATUS_TAG[d.to as CaseStatus]?.label ?? d.to}`;
+      if (d.slaPaused) return `${base} (tạm dừng SLA)`;
+      if (d.slaResumed) return `${base} (SLA chạy lại, lùi hạn ${formatMinutes(Number(d.pausedMinutes) || 0)})`;
+      return base;
+    }
     case 'priority':
       return `đổi ưu tiên ${CASE_PRIORITY_TAG[d.from as keyof typeof CASE_PRIORITY_TAG]?.label ?? d.from} → ${CASE_PRIORITY_TAG[d.to as keyof typeof CASE_PRIORITY_TAG]?.label ?? d.to}`;
     case 'assignee':
@@ -73,24 +78,40 @@ function describeActivity(a: CaseActivityDto): string {
   }
 }
 
-function SlaLine({ label, due, done, start }: { label: string; due: string | null; done: string | null; start: string }) {
-  const state = slaState(due, done, start);
+function SlaLine({
+  label,
+  due,
+  done,
+  start,
+  pausedAt = null,
+}: {
+  label: string;
+  due: string | null;
+  done: string | null;
+  start: string;
+  pausedAt?: string | null;
+}) {
+  const state = slaState(due, done, start, new Date(), pausedAt);
   if (state === 'none' || !due) return <>—</>;
   const left = new Date(due).getTime() - Date.now();
-  const color = { met: 'success', breached: 'error', at_risk: 'warning', on_track: 'default' }[state];
+  const color = { met: 'success', breached: 'error', at_risk: 'warning', on_track: 'default', paused: 'purple' }[state];
   const text =
-    state === 'met'
-      ? 'Đạt'
-      : state === 'breached'
-        ? done
-          ? 'Trễ hạn'
-          : `Trễ ${formatSpan(left)}`
-        : `Còn ${formatSpan(left)}`;
+    state === 'paused'
+      ? 'Tạm dừng'
+      : state === 'met'
+        ? 'Đạt'
+        : state === 'breached'
+          ? done
+            ? 'Trễ hạn'
+            : `Trễ ${formatSpan(left)}`
+          : `Còn ${formatSpan(left)}`;
   return (
     <Space size={4} wrap>
       <Tag color={color}>{text}</Tag>
       <Typography.Text type="secondary">
-        {label} {formatDateTime(due)}
+        {state === 'paused' && pausedAt
+          ? `chờ khách từ ${formatDateTime(pausedAt)}, hạn sẽ lùi tương ứng`
+          : `${label} ${formatDateTime(due)}`}
       </Typography.Text>
     </Space>
   );
@@ -332,7 +353,13 @@ export function CaseDetailPage() {
                 <SlaLine label="hạn" due={c.firstResponseDueAt} done={c.firstRespondedAt} start={c.createdAt} />
               </Descriptions.Item>
               <Descriptions.Item label="Hạn xử lý">
-                <SlaLine label="hạn" due={c.resolutionDueAt} done={c.resolvedAt} start={c.createdAt} />
+                <SlaLine
+                  label="hạn"
+                  due={c.resolutionDueAt}
+                  done={c.resolvedAt}
+                  start={c.createdAt}
+                  pausedAt={c.slaPausedAt}
+                />
               </Descriptions.Item>
               <Descriptions.Item label="Tạo bởi">
                 {c.createdBy?.name ?? '—'} · {formatDateTime(c.createdAt)}

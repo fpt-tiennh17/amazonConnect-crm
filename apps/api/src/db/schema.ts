@@ -13,6 +13,8 @@ export const tenants = pgTable('tenants', {
   status: text('status').notNull().default('active'),
   defaultCountry: text('default_country').notNull().default('VN'),
   timezone: text('timezone').notNull().default('Asia/Ho_Chi_Minh'),
+  slaSettings: jsonb('sla_settings').$type<Record<string, unknown>>().notNull().default({}),
+  notifyEmail: boolean('notify_email').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -169,7 +171,34 @@ export const cases = pgTable('cases', {
   resolutionDueAt: timestamp('resolution_due_at', { withTimezone: true }),
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
   closedAt: timestamp('closed_at', { withTimezone: true }),
+  slaPausedAt: timestamp('sla_paused_at', { withTimezone: true }),
+  slaPausedMinutes: integer('sla_paused_minutes').notNull().default(0),
+  slaWarnedAt: timestamp('sla_warned_at', { withTimezone: true }),
+  slaBreachNotifiedAt: timestamp('sla_breach_notified_at', { withTimezone: true }),
+  firstResponseBreachNotifiedAt: timestamp('first_response_breach_notified_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  body: text('body'),
+  link: text('link'),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  emailStatus: text('email_status').notNull().default('pending'),
+  emailError: text('email_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Platform-wide health of background components (no RLS, no tenant data). */
+export const systemComponents = pgTable('system_components', {
+  component: text('component').primaryKey(),
+  ok: boolean('ok').notNull(),
+  detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -230,6 +259,7 @@ export const auditLogs = pgTable(
     userAgent: text('user_agent'),
     requestId: text('request_id'),
     metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    // chain_seq, prev_hash, hash: filled by the audit_logs_chain trigger, read with raw SQL only.
   },
   (t) => [index('audit_logs_tenant_id_idx').on(t.tenantId, t.id)],
 );

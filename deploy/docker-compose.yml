@@ -8,6 +8,12 @@ name: amazonconnect-crm
 
 x-restart: &restart
   restart: unless-stopped
+  # Rotate container logs so they cannot fill the disk.
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
 
 services:
   caddy:
@@ -46,6 +52,12 @@ services:
       CRM_BOOTSTRAP_TENANT_SLUG: ${CRM_BOOTSTRAP_TENANT_SLUG:-demo}
       CRM_BOOTSTRAP_TENANT_NAME: ${CRM_BOOTSTRAP_TENANT_NAME:-Demo}
       CRM_ENABLE_CCP_SIMULATOR: ${CRM_ENABLE_CCP_SIMULATOR:-false}
+      CRM_VERSION: ${CRM_IMAGE_TAG:-latest}
+      # User & tenant management through Keycloak's Admin API (service account "crm-admin").
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth
+      CRM_KEYCLOAK_ADMIN_SECRET: ${CRM_KEYCLOAK_ADMIN_SECRET:-}
+      # Connectivity check (Amazon Connect page) also uses sts:GetCallerIdentity, connect:DescribeInstance,
+      # kinesis:DescribeStreamSummary.
       # Call recordings are streamed from S3 (s3:GetObject, plus kms:Decrypt if the bucket uses KMS).
       # Tasks: connect:StartTaskContact. SMS: sms-voice:SendTextMessage (AWS End User Messaging).
       CRM_RECORDING_TICKET_SECRET: ${CRM_RECORDING_TICKET_SECRET:-}
@@ -75,6 +87,11 @@ services:
       # Simulator (no Connect instance): the dialer offers calls to agents whose CRM softphone is Available.
       CRM_ENABLE_CCP_SIMULATOR: ${CRM_ENABLE_CCP_SIMULATOR:-false}
       DIALER_SIM_NO_ANSWER_RATE: ${DIALER_SIM_NO_ANSWER_RATE:-0.3}
+      # Case SLA notifications; e-mailed when SMTP_URL is set (smtp://user:pass@host:587).
+      SLA_WATCHER_ENABLED: ${SLA_WATCHER_ENABLED:-true}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-CRM <no-reply@example.com>}
+      CRM_PUBLIC_URL: ${CRM_PUBLIC_URL}
       # AWS credentials for Kinesis (CTR) and Connect queue metrics. Prefer an instance role / IAM Roles Anywhere;
       # otherwise set these in .env for a least-privilege IAM user.
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
@@ -109,6 +126,7 @@ services:
       CRM_BOOTSTRAP_TENANT_SLUG: ${CRM_BOOTSTRAP_TENANT_SLUG:-demo}
       CRM_BOOTSTRAP_ADMIN_EMAIL: ${CRM_BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
       CRM_BOOTSTRAP_ADMIN_PASSWORD: ${CRM_BOOTSTRAP_ADMIN_PASSWORD:?set CRM_BOOTSTRAP_ADMIN_PASSWORD}
+      CRM_KEYCLOAK_ADMIN_SECRET: ${CRM_KEYCLOAK_ADMIN_SECRET:-}
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
     depends_on:
@@ -131,6 +149,24 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Daily pg_dump of the crm and keycloak databases into ./backups (see backup/backup.sh).
+  backup:
+    <<: *restart
+    image: postgres:17-alpine
+    entrypoint: ["/bin/sh", "/scripts/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_HOUR: ${BACKUP_HOUR_UTC:-19}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./backup:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   redis:
     <<: *restart

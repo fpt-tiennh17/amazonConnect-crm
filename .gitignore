@@ -11,3 +11,6 @@ deploy/.env
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Database backups (deploy/backups)
+deploy/backups/

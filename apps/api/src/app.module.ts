@@ -1,5 +1,10 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { AdminUsersController, PlatformTenantsController } from './admin/admin.controller';
+import { AdminUsersService } from './admin/admin-users.service';
+import { KeycloakAdminClient } from './admin/keycloak-admin.client';
+import { PlatformTenantsService } from './admin/platform-tenants.service';
+import { SystemController } from './admin/system.controller';
 import { AuditController } from './audit/audit.controller';
 import { AuditInterceptor } from './audit/audit.interceptor';
 import { AuditService } from './audit/audit.service';
@@ -13,6 +18,7 @@ import { ChannelsService } from './channels/channels.service';
 import { CasesService } from './cases/cases.service';
 import { ConnectInstancesController } from './connect-instances/connect-instances.controller';
 import { ConnectInstancesService } from './connect-instances/connect-instances.service';
+import { ConnectivityService } from './connect-instances/connectivity.service';
 import { CustomersController } from './customers/customers.controller';
 import { CustomersService } from './customers/customers.service';
 import { DashboardController } from './dashboard/dashboard.controller';
@@ -27,6 +33,8 @@ import { RecordingsController } from './recordings/recordings.controller';
 import { SoftphoneController } from './softphone/softphone.controller';
 import { TenantsService } from './tenants/tenants.service';
 import { MeController } from './users/me.controller';
+import { NotificationsController } from './notifications/notifications.controller';
+import { NotificationsService } from './notifications/notifications.service';
 import { UsersService } from './users/users.service';
 
 @Module({
@@ -47,6 +55,10 @@ import { UsersService } from './users/users.service';
     CampaignContactsController,
     DncController,
     ChannelsController,
+    NotificationsController,
+    AdminUsersController,
+    PlatformTenantsController,
+    SystemController,
   ],
   providers: [
     OidcService,
@@ -54,6 +66,7 @@ import { UsersService } from './users/users.service';
     UsersService,
     AuditService,
     ConnectInstancesService,
+    ConnectivityService,
     CustomersService,
     DispositionsService,
     InteractionsService,
@@ -61,6 +74,10 @@ import { UsersService } from './users/users.service';
     DashboardService,
     CampaignsService,
     ChannelsService,
+    NotificationsService,
+    KeycloakAdminClient,
+    AdminUsersService,
+    PlatformTenantsService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

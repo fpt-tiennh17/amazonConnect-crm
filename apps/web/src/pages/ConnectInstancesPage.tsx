@@ -3,6 +3,7 @@ import type { ConnectInstanceDto, ConnectInstanceInput } from '@crm/shared';
 import { App, Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { api, describeError } from '../api';
+import { ConnectivityCheckButton } from '../components/ConnectivityCheck';
 
 type FormValues = ConnectInstanceInput;
 
@@ -89,9 +90,10 @@ export function ConnectInstancesPage({ canManage }: { canManage: boolean }) {
                 {
                   title: '',
                   key: 'actions',
-                  width: 96,
+                  width: 230,
                   render: (_: unknown, row: ConnectInstanceDto) => (
                     <Space>
+                      <ConnectivityCheckButton instanceId={row.id} name={row.name} />
                       <Button size="small" icon={<EditOutlined />} onClick={() => open(row)} aria-label="Sửa" />
                       <Popconfirm title="Xóa instance này?" onConfirm={() => void remove(row.id)}>
                         <Button size="small" danger icon={<DeleteOutlined />} aria-label="Xóa" />

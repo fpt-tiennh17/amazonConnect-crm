@@ -1,4 +1,4 @@
-import { CASE_PRIORITIES, CASE_SOURCES, CASE_STATUSES } from '@crm/shared';
+import { CASE_PRIORITIES, CASE_SOURCES, CASE_STATUSES, SLA_MODES } from '@crm/shared';
 import { z } from 'zod';
 
 const optionalText = (max: number) =>
@@ -76,3 +76,35 @@ export const slaPoliciesInput = z
   .max(CASE_PRIORITIES.length)
   .refine((a) => new Set(a.map((p) => p.priority)).size === a.length, 'Mỗi mức ưu tiên chỉ một dòng')
   .refine((a) => a.every((p) => p.firstResponseMinutes <= p.resolutionMinutes), 'Phản hồi đầu phải trước hạn xử lý');
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Giờ dạng HH:MM');
+const ranges = z
+  .array(z.object({ start: hhmm, end: hhmm }).refine((r) => r.start < r.end, 'Giờ kết thúc phải sau giờ bắt đầu'))
+  .max(4)
+  .refine(
+    (rs) => [...rs].sort((a, b) => a.start.localeCompare(b.start)).every((r, i, a) => i === 0 || a[i - 1].end <= r.start),
+    'Các khoảng giờ trong ngày không được chồng nhau',
+  );
+
+export const slaSettingsInput = z.object({
+  mode: z.enum(SLA_MODES),
+  pauseWhenPending: z.boolean(),
+  hours: z.object({
+    week: z.object({
+      '1': ranges.optional(),
+      '2': ranges.optional(),
+      '3': ranges.optional(),
+      '4': ranges.optional(),
+      '5': ranges.optional(),
+      '6': ranges.optional(),
+      '7': ranges.optional(),
+    }),
+    holidays: z
+      .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD'))
+      .max(400)
+      .transform((a) => [...new Set(a)].sort()),
+  }),
+}).refine(
+  (s) => s.mode === 'calendar' || Object.values(s.hours.week).some((r) => r && r.length > 0),
+  'Chế độ giờ làm việc cần ít nhất một ngày làm việc',
+);

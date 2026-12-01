@@ -1,7 +1,7 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { Permission } from '@crm/shared';
 import { z } from 'zod';
-import { RequirePermissions } from '../auth/decorators';
+import { Audit, RequirePermissions } from '../auth/decorators';
 import { ZodPipe } from '../common/zod-body.pipe';
 import { AuditService } from './audit.service';
 
@@ -13,6 +13,14 @@ const listQuery = z.object({
 @Controller('audit-logs')
 export class AuditController {
   constructor(private readonly audit: AuditService) {}
+
+  /** Checks the tamper-evident hash chain of this tenant's audit log. */
+  @Get('verify')
+  @RequirePermissions(Permission.AuditRead)
+  @Audit('audit.verify', 'audit_log')
+  verify() {
+    return this.audit.verify();
+  }
 
   @Get()
   @RequirePermissions(Permission.AuditRead)

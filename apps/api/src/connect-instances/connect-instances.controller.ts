@@ -4,10 +4,22 @@ import { Audit, RequirePermissions } from '../auth/decorators';
 import { ZodPipe } from '../common/zod-body.pipe';
 import { connectInstanceInput, type ConnectInstanceInputParsed } from './connect-instance.schema';
 import { ConnectInstancesService } from './connect-instances.service';
+import { ConnectivityService } from './connectivity.service';
 
 @Controller('connect-instances')
 export class ConnectInstancesController {
-  constructor(private readonly service: ConnectInstancesService) {}
+  constructor(
+    private readonly service: ConnectInstancesService,
+    private readonly connectivity: ConnectivityService,
+  ) {}
+
+  /** Read-only probes of the AWS permissions and resources this instance needs. */
+  @Post(':id/check')
+  @RequirePermissions(Permission.ConnectInstanceManage)
+  @Audit('connect_instance.check', 'connect_instance')
+  check(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.connectivity.check(id);
+  }
 
   @Get()
   @RequirePermissions(Permission.ConnectInstanceRead)

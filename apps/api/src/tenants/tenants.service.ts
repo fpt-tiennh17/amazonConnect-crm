@@ -20,6 +20,10 @@ export class TenantsService {
 
   constructor(@Inject(DB) private readonly db: Database) {}
 
+  invalidate(slug: string): void {
+    this.cache.delete(slug);
+  }
+
   async findActiveBySlug(slug: string): Promise<TenantRecord | null> {
     const hit = this.cache.get(slug);
     if (hit && hit.expires > Date.now()) return hit.value;

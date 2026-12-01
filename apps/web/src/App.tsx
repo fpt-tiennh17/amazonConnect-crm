@@ -1,6 +1,9 @@
 import {
+  ApartmentOutlined,
   AuditOutlined,
   CloudServerOutlined,
+  MonitorOutlined,
+  UsergroupAddOutlined,
   DashboardOutlined,
   HistoryOutlined,
   ProfileOutlined,
@@ -18,6 +21,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, setActiveTenant } from './api';
 import { logout } from './auth';
+import { NotificationBell } from './components/NotificationBell';
 import { MeContext } from './me';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { CampaignDetailPage } from './pages/CampaignDetailPage';
@@ -37,6 +41,9 @@ import { DncPage } from './pages/DncPage';
 import { HomePage } from './pages/HomePage';
 import { InteractionsPage } from './pages/InteractionsPage';
 import { SlaPoliciesPage } from './pages/SlaPoliciesPage';
+import { SystemPage } from './pages/SystemPage';
+import { TenantsPage } from './pages/TenantsPage';
+import { UsersPage } from './pages/UsersPage';
 import { SoftphoneProvider } from './softphone/SoftphoneContext';
 import { SoftphoneDock } from './softphone/SoftphoneDock';
 
@@ -96,7 +103,10 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
       icon: <CloudServerOutlined />,
       label: 'Amazon Connect',
     },
+    can(Permission.UserManage) && { key: '/admin/users', icon: <UsergroupAddOutlined />, label: 'Người dùng' },
     can(Permission.AuditRead) && { key: '/admin/audit-logs', icon: <AuditOutlined />, label: 'Nhật ký kiểm toán' },
+    can(Permission.SystemView) && { key: '/admin/system', icon: <MonitorOutlined />, label: 'Hệ thống' },
+    can(Permission.TenantManage) && { key: '/platform/tenants', icon: <ApartmentOutlined />, label: 'Tenant' },
   ].filter(Boolean) as { key: string; icon: ReactNode; label: string }[];
 
   // Longest matching key wins (/campaigns/work vs /campaigns).
@@ -137,6 +147,7 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
               aria-label="Chọn tenant"
             />
           )}
+          <NotificationBell />
           <Dropdown
             menu={{
               items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', onClick: () => void logout() }],
@@ -187,6 +198,9 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
               />
             )}
             {can(Permission.AuditRead) && <Route path="/admin/audit-logs" element={<AuditLogsPage />} />}
+            {can(Permission.UserManage) && <Route path="/admin/users" element={<UsersPage />} />}
+            {can(Permission.SystemView) && <Route path="/admin/system" element={<SystemPage />} />}
+            {can(Permission.TenantManage) && <Route path="/platform/tenants" element={<TenantsPage />} />}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Content>

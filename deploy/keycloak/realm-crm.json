@@ -69,6 +69,20 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "crm-admin",
+      "name": "CRM API (quản trị người dùng)",
+      "description": "Service account the CRM API uses to manage users and tenant groups. Secret: CRM_KEYCLOAK_ADMIN_SECRET.",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${CRM_KEYCLOAK_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "users": [
@@ -89,6 +103,14 @@
           "temporary": true
         }
       ]
+    },
+    {
+      "username": "service-account-crm-admin",
+      "enabled": true,
+      "serviceAccountClientId": "crm-admin",
+      "clientRoles": {
+        "realm-management": ["manage-users", "view-users", "query-users", "query-groups", "view-realm"]
+      }
     }
   ]
 }

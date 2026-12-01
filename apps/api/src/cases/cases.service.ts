@@ -1,10 +1,14 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   DEFAULT_SLA_POLICIES,
+  formatCaseNumber,
   OPEN_CASE_STATUSES,
   parseCaseNumber,
   Permission,
   hasPermission,
+  normalizeSlaSettings,
+  slaDueAt,
+  slaMinutesBetween,
   type CaseActivityDto,
   type CaseDto,
   type CasePriority,
@@ -12,6 +16,7 @@ import {
   type CaseSummaryDto,
   type Page,
   type SlaPolicy,
+  type SlaSettings,
   type UserRef,
 } from '@crm/shared';
 import { and, asc, desc, eq, ilike, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
@@ -27,13 +32,14 @@ import {
   caseSlaPolicies,
   customers,
   interactions,
+  tenants,
   users,
 } from '../db/schema';
 import { CustomersService } from '../customers/customers.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import type { CaseCreateParsed, CaseListParsed, CaseUpdateParsed } from './case.schema';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MINUTE = 60_000;
 
 const assignee = alias(users, 'assignee');
 const actor = alias(users, 'actor');
@@ -68,6 +74,7 @@ function toSummary(r: SummaryRow): CaseSummaryDto {
     firstRespondedAt: iso(c.firstRespondedAt),
     resolutionDueAt: iso(c.resolutionDueAt),
     resolvedAt: iso(c.resolvedAt),
+    slaPausedAt: iso(c.slaPausedAt),
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
   };
@@ -100,6 +107,7 @@ export class CasesService {
   constructor(
     private readonly tenantDb: TenantDb,
     private readonly customers: CustomersService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(q: CaseListParsed): Promise<Page<CaseSummaryDto>> {
@@ -112,7 +120,11 @@ export class CasesService {
     else if (q.assignee) where.push(eq(cases.assigneeUserId, q.assignee));
     if (q.customerId) where.push(eq(cases.customerId, q.customerId));
     if (q.overdue) {
-      where.push(inArray(cases.status, [...OPEN_CASE_STATUSES]), lt(cases.resolutionDueAt, sql`now()`));
+      where.push(
+        inArray(cases.status, [...OPEN_CASE_STATUSES]),
+        isNull(cases.slaPausedAt),
+        lt(cases.resolutionDueAt, sql`now()`),
+      );
     }
     if (q.q) {
       const n = parseCaseNumber(q.q);
@@ -175,6 +187,7 @@ export class CasesService {
 
       const now = new Date();
       const sla = await this.policy(tx, input.priority);
+      const clock = await this.slaClock(tx);
       // A case opened while talking to the customer has had its first response already.
       const respondedLive = input.source === 'phone' && !!input.interactionId;
       const [row] = await tx
@@ -191,9 +204,9 @@ export class CasesService {
           source: input.source,
           assigneeUserId: input.assigneeUserId,
           createdBy: p.userId,
-          firstResponseDueAt: new Date(now.getTime() + sla.firstResponseMinutes * MINUTE),
+          firstResponseDueAt: clock.due(now, sla.firstResponseMinutes),
           firstRespondedAt: respondedLive ? now : null,
-          resolutionDueAt: new Date(now.getTime() + sla.resolutionMinutes * MINUTE),
+          resolutionDueAt: clock.due(now, sla.resolutionMinutes),
           createdAt: now,
           updatedAt: now,
         })
@@ -205,6 +218,12 @@ export class CasesService {
         assigneeName: await this.nameOf(tx, input.assigneeUserId),
       });
       if (input.interactionId) await this.linkTx(tx, row.id, input.interactionId);
+      await this.notifications.notifyTx(tx, [input.assigneeUserId], {
+        kind: 'case_assigned',
+        title: `Bạn được giao ${formatCaseNumber(counter.n)}`,
+        body: input.subject,
+        link: `/cases/${row.id}`,
+      });
       return this.getTx(tx, row.id);
     });
   }
@@ -233,6 +252,12 @@ export class CasesService {
         }
         if (to) await this.requireUser(tx, to);
         set.assigneeUserId = to;
+        await this.notifications.notifyTx(tx, [to], {
+          kind: 'case_assigned',
+          title: `Bạn được giao ${formatCaseNumber(c.number)}`,
+          body: input.subject ?? c.subject,
+          link: `/cases/${id}`,
+        });
         await this.log(tx, id, 'assignee', null, {
           from: c.assigneeUserId,
           to,
@@ -246,12 +271,19 @@ export class CasesService {
         }
       }
 
+      const clock = await this.slaClock(tx);
+      let pausedMinutes = c.slaPausedMinutes;
+      let recomputeResolution = false;
+
       // Priority: SLA targets are recomputed from the creation time.
       if (input.priority && input.priority !== c.priority) {
         const sla = await this.policy(tx, input.priority);
         set.priority = input.priority;
-        if (!c.firstRespondedAt) set.firstResponseDueAt = new Date(c.createdAt.getTime() + sla.firstResponseMinutes * MINUTE);
-        if (!c.resolvedAt) set.resolutionDueAt = new Date(c.createdAt.getTime() + sla.resolutionMinutes * MINUTE);
+        if (!c.firstRespondedAt) {
+          set.firstResponseDueAt = clock.due(c.createdAt, sla.firstResponseMinutes);
+          set.firstResponseBreachNotifiedAt = null;
+        }
+        if (!c.resolvedAt) recomputeResolution = true;
         await this.log(tx, id, 'priority', null, { from: c.priority, to: input.priority });
       }
 
@@ -268,7 +300,22 @@ export class CasesService {
         else set.resolvedAt = null;
         set.closedAt = to === 'closed' ? now : null;
         if (!c.firstRespondedAt) set.firstRespondedAt = now;
-        await this.log(tx, id, 'status', input.comment ?? null, { from: c.status, to });
+        const slaData: Record<string, unknown> = {};
+        // Waiting on the customer stops the resolution clock (if the tenant wants that).
+        if (to === 'pending' && clock.settings.pauseWhenPending && !c.slaPausedAt) {
+          set.slaPausedAt = now;
+          slaData.slaPaused = true;
+        }
+        if (to !== 'pending' && c.slaPausedAt) {
+          const m = clock.minutesBetween(c.slaPausedAt, now);
+          pausedMinutes += m;
+          set.slaPausedAt = null;
+          set.slaPausedMinutes = pausedMinutes;
+          recomputeResolution = true;
+          slaData.slaResumed = true;
+          slaData.pausedMinutes = m;
+        }
+        await this.log(tx, id, 'status', input.comment ?? null, { from: c.status, to, ...slaData });
         commentUsed = true;
       }
 
@@ -291,6 +338,13 @@ export class CasesService {
         changed.push('customer');
       }
       if (changed.length) await this.log(tx, id, 'update', null, { fields: changed });
+
+      if (recomputeResolution) {
+        const sla = await this.policy(tx, (set.priority ?? c.priority) as CasePriority);
+        set.resolutionDueAt = clock.due(c.createdAt, sla.resolutionMinutes + pausedMinutes);
+        set.slaWarnedAt = null;
+        set.slaBreachNotifiedAt = null;
+      }
 
       if (input.comment && !commentUsed) {
         await this.log(tx, id, 'comment', input.comment, {});
@@ -440,6 +494,39 @@ export class CasesService {
     if (!userId) return null;
     const [u] = await tx.select({ name: userName(users) }).from(users).where(eq(users.id, userId)).limit(1);
     return u?.name ?? null;
+  }
+
+  async slaSettings(): Promise<SlaSettings> {
+    return this.tenantDb.run(async (tx) => (await this.slaClock(tx)).settings);
+  }
+
+  /**
+   * Applies to cases created, re-prioritised or resumed from now on; due times of
+   * existing cases are not rewritten.
+   */
+  async setSlaSettings(input: SlaSettings): Promise<SlaSettings> {
+    const p = requirePrincipal();
+    await this.tenantDb.run((tx) =>
+      tx.update(tenants).set({ slaSettings: input as unknown as Record<string, unknown> }).where(eq(tenants.id, p.tenant.id)),
+    );
+    return this.slaSettings();
+  }
+
+  /** The tenant's SLA clock: calendar or business minutes in the tenant's time zone. */
+  private async slaClock(tx: Tx) {
+    const p = requirePrincipal();
+    const [t] = await tx
+      .select({ settings: tenants.slaSettings, timezone: tenants.timezone })
+      .from(tenants)
+      .where(eq(tenants.id, p.tenant.id))
+      .limit(1);
+    const settings = normalizeSlaSettings(t?.settings);
+    const tz = t?.timezone ?? 'Asia/Ho_Chi_Minh';
+    return {
+      settings,
+      due: (start: Date, minutes: number) => slaDueAt(start, minutes, settings, tz),
+      minutesBetween: (a: Date, b: Date) => slaMinutesBetween(a, b, settings, tz),
+    };
   }
 
   private async policy(tx: Tx, priority: CasePriority): Promise<SlaPolicy> {
