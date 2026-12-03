@@ -1,5 +1,6 @@
 import {
   ApartmentOutlined,
+  BookOutlined,
   AuditOutlined,
   BarChartOutlined,
   CommentOutlined,
@@ -29,7 +30,7 @@ import { NotificationBell } from './components/NotificationBell';
 import { MeContext } from './me';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { CampaignDetailPage } from './pages/CampaignDetailPage';
-import { ChannelsPage } from './pages/ChannelsPage';
+import { MessagingChannelsPage } from './pages/MessengerChannelsPage';
 import { CampaignFormPage } from './pages/CampaignFormPage';
 import { CampaignsPage } from './pages/CampaignsPage';
 import { CampaignWorkPage } from './pages/CampaignWorkPage';
@@ -42,7 +43,7 @@ import { CustomerFormPage } from './pages/CustomerFormPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DispositionsPage } from './pages/DispositionsPage';
-import { DncPage } from './pages/DncPage';
+import { CompliancePage } from './pages/CompliancePage';
 import { HomePage } from './pages/HomePage';
 import { InteractionsPage } from './pages/InteractionsPage';
 import { MyQaPage, QaPage } from './pages/QaPage';
@@ -52,7 +53,8 @@ import { SlaPoliciesPage } from './pages/SlaPoliciesPage';
 import { SystemPage } from './pages/SystemPage';
 import { TenantsPage } from './pages/TenantsPage';
 import { UsersPage } from './pages/UsersPage';
-import { ZaloInboxPage } from './pages/ZaloInboxPage';
+import { InboxPage } from './pages/InboxPage';
+import { KbPage } from './pages/KbPage';
 import { SoftphoneProvider } from './softphone/SoftphoneContext';
 import { SoftphoneDock } from './softphone/SoftphoneDock';
 
@@ -104,6 +106,8 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
     can(Permission.CaseRead) && { key: '/cases', icon: <ProfileOutlined />, label: 'Case' },
     can(Permission.CustomerRead) && { key: '/customers', icon: <TeamOutlined />, label: 'Khách hàng' },
     can(Permission.ChannelSend) && { key: '/inbox/zalo', icon: <MessageOutlined />, label: 'Zalo' },
+    can(Permission.ChannelSend) && { key: '/inbox/messenger', icon: <MessageOutlined />, label: 'Messenger' },
+    can(Permission.KbRead) && { key: '/kb', icon: <BookOutlined />, label: 'Tri thức' },
     can(Permission.InteractionRead) && { key: '/interactions', icon: <HistoryOutlined />, label: 'Lịch sử tương tác' },
     can(Permission.CampaignWork) && { key: '/campaigns/work', icon: <PhoneOutlined />, label: 'Gọi chiến dịch' },
     can(Permission.CampaignManage) && { key: '/campaigns', icon: <NotificationOutlined />, label: 'Chiến dịch' },
@@ -199,7 +203,7 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
               <>
                 <Route path="/campaigns" element={<CampaignsPage />} />
                 <Route path="/campaigns/new" element={<CampaignFormPage />} />
-                <Route path="/campaigns/dnc" element={<DncPage />} />
+                <Route path="/campaigns/dnc" element={<CompliancePage />} />
                 <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
                 <Route path="/campaigns/:id/edit" element={<CampaignFormPage />} />
               </>
@@ -214,8 +218,10 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
             )}
             {can(Permission.AuditRead) && <Route path="/admin/audit-logs" element={<AuditLogsPage />} />}
             {can(Permission.UserManage) && <Route path="/admin/users" element={<UsersPage />} />}
-            {can(Permission.ChannelManage) && <Route path="/admin/channels" element={<ChannelsPage />} />}
-            {can(Permission.ChannelSend) && <Route path="/inbox/zalo" element={<ZaloInboxPage />} />}
+            {can(Permission.ChannelManage) && <Route path="/admin/channels" element={<MessagingChannelsPage />} />}
+            {can(Permission.ChannelSend) && <Route path="/inbox/zalo" element={<InboxPage key="zalo" provider="zalo" />} />}
+            {can(Permission.ChannelSend) && <Route path="/inbox/messenger" element={<InboxPage key="messenger" provider="messenger" />} />}
+            {can(Permission.KbRead) && <Route path="/kb" element={<KbPage />} />}
             {can(Permission.ReportView) && <Route path="/reports" element={<ReportsPage />} />}
             {can(Permission.QaEvaluate) && <Route path="/qa" element={<QaPage />} />}
             {can(Permission.QaSelf) && <Route path="/qa/mine" element={<MyQaPage />} />}

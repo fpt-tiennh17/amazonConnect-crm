@@ -6,6 +6,7 @@ export const smsSendInput = z.object({
   phone: z.string().trim().min(1).max(40),
   /** About 10 UCS-2 segments: enough for a service message, not for bulk content. */
   body: z.string().trim().min(1).max(670),
+  purpose: z.enum(['service', 'marketing']).default('service'),
   customerId: optionalUuid,
   caseId: optionalUuid,
 });

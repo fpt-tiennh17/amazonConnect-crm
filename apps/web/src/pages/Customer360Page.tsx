@@ -7,6 +7,8 @@ import { api, describeError } from '../api';
 import { CallButton } from '../components/CallButton';
 import { CreateTaskButton, SendSmsButton } from '../components/ChannelActions';
 import { CasesTable } from '../components/CasesTable';
+import { ConsentCard } from '../components/ConsentCard';
+import { SendZnsButton } from '../components/SendZnsButton';
 import { InteractionsTable } from '../components/InteractionsTable';
 import { formatDateTime } from '../format';
 import { useCan } from '../me';
@@ -63,6 +65,7 @@ export function Customer360Page({ canManage }: { canManage: boolean }) {
             extra={
               <Space wrap>
                 <SendSmsButton phones={c.phones.map((p) => p.phone)} customerId={c.id} onSent={() => setSent((n) => n + 1)} />
+                <SendZnsButton phones={c.phones.map((p) => p.phone)} customerId={c.id} customerName={c.fullName} onSent={() => setSent((n) => n + 1)} />
                 <CreateTaskButton customerId={c.id} defaultName={`Xử lý yêu cầu của ${c.fullName}`} onCreated={() => setSent((n) => n + 1)} />
                 {canManage && (
                   <Button icon={<EditOutlined />} onClick={() => navigate(`/customers/${c.id}/edit`)}>
@@ -105,6 +108,7 @@ export function Customer360Page({ canManage }: { canManage: boolean }) {
               />
             </Space>
           </Card>
+          <ConsentCard customerId={c.id} />
         </Col>
       </Row>
       {can(Permission.CaseRead) && (

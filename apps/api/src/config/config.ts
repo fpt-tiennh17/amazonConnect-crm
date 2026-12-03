@@ -51,6 +51,10 @@ const schema = z.object({
   /** Overridable for tests; defaults are Zalo's production endpoints. */
   ZALO_OPENAPI_URL: z.string().url().default('https://openapi.zalo.me'),
   ZALO_OAUTH_URL: z.string().url().default('https://oauth.zaloapp.com'),
+  /** Zalo Notification Service (template messages). */
+  ZALO_BUSINESS_URL: z.string().url().default('https://business.openapi.zalo.me'),
+  /** Facebook Graph API (Messenger). */
+  FACEBOOK_GRAPH_URL: z.string().url().default('https://graph.facebook.com/v21.0'),
   CRM_BOOTSTRAP_TENANT_SLUG: z.string().optional(),
   CRM_BOOTSTRAP_TENANT_NAME: z.string().optional(),
 });

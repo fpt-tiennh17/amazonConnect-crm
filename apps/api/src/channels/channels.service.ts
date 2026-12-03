@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -17,6 +18,7 @@ import {
 } from '@crm/shared';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import { ComplianceService } from '../compliance/compliance.service';
 import { loadConfig } from '../config/config';
 import { requirePrincipal } from '../context/request-context';
 import type { Tx } from '../db/db.tokens';
@@ -55,6 +57,7 @@ export class ChannelsService {
   constructor(
     private readonly tenantDb: TenantDb,
     private readonly interactions: InteractionsService,
+    private readonly compliance: ComplianceService,
   ) {}
 
   async settings(): Promise<ChannelSettings> {
@@ -67,6 +70,10 @@ export class ChannelsService {
     const p = requirePrincipal();
     const phone = normalizePhone(input.phone, p.tenant.defaultCountry);
     if (!phone) throw new BadRequestException('Số điện thoại không hợp lệ');
+    if (input.purpose === 'marketing') {
+      const gate = await this.tenantDb.run((tx) => this.compliance.allowedTx(tx, phone, 'sms'));
+      if (!gate.allowed) throw new ForbiddenException(`Không gửi SMS quảng cáo: ${gate.reason}`);
+    }
     const inst = await this.tenantDb.run((tx) => this.instance(tx, 'sms'));
     let contactId: string;
     let simulated = false;
@@ -78,7 +85,7 @@ export class ChannelsService {
             OriginationIdentity: inst.sms_origination_identity!,
             ConfigurationSetName: inst.sms_configuration_set ?? undefined,
             MessageBody: input.body,
-            MessageType: 'TRANSACTIONAL',
+            MessageType: input.purpose === 'marketing' ? 'PROMOTIONAL' : 'TRANSACTIONAL',
             Context: { crmTenant: p.tenant.slug, ...(input.customerId ? { crmCustomerId: input.customerId } : {}) },
           }),
         );

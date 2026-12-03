@@ -202,6 +202,17 @@ export class Dialer {
             and exists (select 1 from dnc_numbers d where d.tenant_id = cc.tenant_id and d.phone_e164 = cc.phone_e164)`,
         [camp.id],
       );
+      // Advertising needs consent: withdrawn always blocks; missing blocks when the tenant requires it.
+      if (camp.purpose === 'advertising') {
+        await c.query(
+          `update campaign_contacts cc set status = 'no_consent', updated_at = now()
+             from tenants t
+            where t.id = cc.tenant_id and cc.campaign_id = $1 and cc.status = 'pending'
+              and (crm_consent(cc.tenant_id, cc.phone_e164, 'voice') is false
+                   or (t.require_marketing_consent and crm_consent(cc.tenant_id, cc.phone_e164, 'voice') is null))`,
+          [camp.id],
+        );
+      }
       // A materialized CTE runs the LIMIT exactly once. "where id in (select ... limit n for update
       // skip locked)" may be re-evaluated by the planner and claim more rows than asked for.
       const r = await c.query<ClaimedContact>(

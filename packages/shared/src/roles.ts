@@ -52,6 +52,10 @@ export const Permission = {
   QaSelf: 'qa:self',
   /** Configure messaging channels (Zalo OA). */
   ChannelManage: 'channel:manage',
+  /** Read published knowledge-base articles. */
+  KbRead: 'kb:read',
+  /** Write, publish and archive knowledge-base articles. */
+  KbManage: 'kb:manage',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -82,6 +86,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.ReportView,
     P.QaEvaluate,
     P.ChannelManage,
+    P.KbRead,
+    P.KbManage,
   ],
   supervisor: [
     P.TenantRead,
@@ -102,6 +108,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.ChannelSend,
     P.ReportView,
     P.QaEvaluate,
+    P.KbRead,
+    P.KbManage,
   ],
   agent: [
     P.TenantRead,
@@ -115,6 +123,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.CampaignWork,
     P.ChannelSend,
     P.QaSelf,
+    P.KbRead,
   ],
   qa: [
     P.TenantRead,
@@ -125,6 +134,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.RecordingListen,
     P.ReportView,
     P.QaEvaluate,
+    P.KbRead,
+    P.KbManage,
   ],
 };
 

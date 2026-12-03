@@ -55,9 +55,10 @@ function toConversation(r: Row): ZaloConversationDto {
   const atts = (r.last_attachments as { type: string }[] | null) ?? [];
   return {
     interactionId: String(r.id),
+    channel: 'ZALO',
     accountId: String(r.account_id),
     accountName: String(r.account_name),
-    zaloUserId: String(r.zalo_user_id),
+    externalUserId: String(r.zalo_user_id),
     displayName: (r.display_name as string) ?? null,
     customer: r.customer_id ? { id: String(r.customer_id), name: String(r.customer_name ?? '—') } : null,
     state: r.state as ZaloConversationDto['state'],

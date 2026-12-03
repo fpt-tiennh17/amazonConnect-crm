@@ -22,6 +22,7 @@ export const CAMPAIGN_CONTACT_STATUSES = [
   'done', // final disposition reached
   'exhausted', // max attempts without a final result
   'dnc', // number is on the do-not-call list
+  'no_consent', // advertising campaign: no (or withdrawn) consent for advertising calls
   'cancelled', // removed by a supervisor
 ] as const;
 export type CampaignContactStatus = (typeof CAMPAIGN_CONTACT_STATUSES)[number];
@@ -247,7 +248,7 @@ export interface CampaignCallContext {
 export interface DncEntry {
   phone: string;
   reason: string | null;
-  source: 'manual' | 'import' | 'agent';
+  source: 'manual' | 'import' | 'agent' | 'national';
   createdAt: string;
   createdByName: string | null;
 }
@@ -263,6 +264,8 @@ export interface SimOffer {
 export interface SmsSendInput {
   phone: string;
   body: string;
+  /** "marketing" requires the number's SMS consent (and never goes to DNC numbers). */
+  purpose?: 'service' | 'marketing';
   customerId?: string | null;
   caseId?: string | null;
 }

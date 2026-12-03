@@ -97,6 +97,7 @@ export const CONTACT_STATUS_TAG: Record<CampaignContactStatus, { color: string; 
   done: { color: 'green', label: 'Hoàn tất' },
   exhausted: { color: 'orange', label: 'Hết lượt gọi' },
   dnc: { color: 'red', label: 'Không gọi (DNC)' },
+  no_consent: { color: 'volcano', label: 'Chưa đồng ý QC' },
   cancelled: { color: 'default', label: 'Đã hủy' },
 };
 
