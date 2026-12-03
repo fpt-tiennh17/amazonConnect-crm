@@ -15,6 +15,8 @@ async function bootstrap(): Promise<void> {
   // Behind Caddy: trust exactly one proxy hop so req.ip is the client address.
   app.set('trust proxy', config.TRUST_PROXY ? 1 : false);
   app.disable('x-powered-by');
+  // National DNC lists are sent in chunks of 20 000 numbers.
+  app.useBodyParser('json', { limit: '2mb' });
   app.use(helmet());
   app.use(requestContextMiddleware);
   app.setGlobalPrefix('api');

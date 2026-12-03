@@ -1,6 +1,6 @@
 # amazonConnect-crm — Kiến trúc đề xuất
 
-> Trạng thái: **v0.7** (2026-12-01). P0 (mục 10), P1 – Agent Desktop (mục 11), P2 – Case, Ghi âm, Dashboard (mục 12), P3 – Outbound Campaign, Omnichannel (mục 13) P4 – Sẵn sàng vận hành (mục 14) và P5 – Báo cáo, QA, Zalo OA (mục 15) đã dựng.
+> Trạng thái: **v0.8** (2026-12-03). P0 (mục 10), P1 – Agent Desktop (mục 11), P2 – Case, Ghi âm, Dashboard (mục 12), P3 – Outbound Campaign, Omnichannel (mục 13) P4 – Sẵn sàng vận hành (mục 14) P5 – Báo cáo, QA, Zalo OA (mục 15) và P6 – Tuân thủ, Tri thức, ZNS, Messenger (mục 16) đã dựng.
 > Định vị: CRM mã nguồn mở, thương mại hóa được, tập trung **Bán lẻ** và **Tài chính – Ngân hàng**, tích hợp sẵn **Amazon Connect**, triển khai trên **VPS / Private cloud**.
 
 ---
@@ -146,7 +146,7 @@ amazonConnect-crm/
 | **P3 — Mở rộng** | Outbound Campaign, Omnichannel (Chat, Task, Email, SMS, Zalo) | Sẵn sàng bán thương mại |
 | **P4 — Sẵn sàng vận hành** | Kiểm tra kết nối AWS, audit chống sửa, SLA giờ làm việc, thông báo, quản trị người dùng/tenant, sao lưu, giám sát | Đưa lên production |
 | **P5 — Nghiệp vụ** | Báo cáo/phân tích, QA + Contact Lens, Zalo OA | Mở rộng giá trị |
-| **P6** (dự kiến) | Quản lý đồng ý nhận quảng cáo, nhập DNC quốc gia, knowledge base, Facebook Messenger | |
+| **P6 — Tuân thủ và kênh** | Đồng ý nhận quảng cáo, DNC quốc gia, knowledge base, Zalo ZNS, Facebook Messenger | Bán cho ngân hàng/bán lẻ |
 
 ---
 
@@ -310,4 +310,27 @@ Số điện thoại lưu chuẩn **E.164**, chuẩn hóa theo `tenants.default_
 - Contact Lens chỉ đọc kết quả **sau cuộc gọi**; phân tích thời gian thực (cảnh báo cho giám sát khi khách bực) chưa làm. Chưa kiểm chứng với tệp Contact Lens thật (mới kiểm tra bằng tệp mẫu theo định dạng tài liệu AWS).
 - Zalo: mới gửi **văn bản**; chưa gửi ảnh/tệp, chưa gửi tin ZNS (tin chăm sóc ngoài 7 ngày, cần mẫu được Zalo duyệt). Chưa kiểm chứng với OA thật (đã kiểm tra chữ ký, OAuth/PKCE và định dạng sự kiện bằng unit test theo tài liệu Zalo, luồng hộp thư bằng OA giả lập).
 - Đổi `CRM_DATA_KEY` làm mất khả năng giải mã bí mật đã lưu: phải nhập lại và kết nối lại OA.
+
+## 16. P6 – Tuân thủ quảng cáo, Tri thức, ZNS, Messenger đã triển khai
+
+| Tính năng | Cách làm | Vị trí |
+|---|---|---|
+| **Đồng ý nhận quảng cáo** | Lưu theo **số điện thoại × kênh** (gọi, SMS, Zalo), chỉ ghi thêm (trigger chặn sửa/xóa), kèm bằng chứng (phiếu có chữ ký, cuộc gọi ghi âm, web, SMS, nhập danh sách), ghi chú, người ghi, cuộc gọi liên quan. Trạng thái hiện tại = bản ghi mới nhất (`crm_consent()`). Agent ghi nhận ngay trên Customer 360; quản lý nhập hàng loạt CSV | `apps/api/src/compliance/`, `components/ConsentCard.tsx`, `pages/CompliancePage.tsx` |
+| **Chặn quảng cáo** | Quy tắc chung `marketingAllowed()`: DNC luôn chặn; đã rút đồng ý luôn chặn; chưa ghi nhận thì chặn khi tenant bật "Chỉ gọi quảng cáo cho số đã đồng ý". Áp cho chiến dịch **quảng cáo** ở dialer tự động, chế độ xem trước (lấy khách, bấm gọi) — liên hệ bị chuyển sang trạng thái `no_consent`, tự quay lại hàng chờ khi khách đồng ý; cho **SMS** gửi với mục đích "Quảng cáo" (gửi kiểu PROMOTIONAL) và **ZNS** mẫu quảng cáo | `marketingAllowed()` trong `packages/shared/src/p6.ts`, `worker/src/dialer.ts`, `campaigns.service.ts` |
+| **DNC quốc gia** | Tải tệp (txt/csv) trên trình duyệt, gửi theo lô 20 000 số. Mỗi lần là một **đồng bộ toàn bộ**: số trong tệp được thêm/giữ, số DNC quốc gia không còn trong tệp bị xóa, DNC do đơn vị tự thêm không bị đụng. Tệp rỗng bị từ chối (tránh xóa sạch). Lịch sử đồng bộ (`dnc_sync_runs`); liên hệ chiến dịch trùng số chuyển sang DNC | `ComplianceService.syncChunk/finishSync` |
+| **Knowledge base** | Bài viết (tiêu đề, nội dung Markdown rút gọn, chủ đề, từ khóa; nháp/xuất bản/lưu trữ). Tìm **không dấu** bằng full-text Postgres trên văn bản đã bỏ dấu (không cần extension `unaccent`), tiêu đề và từ khóa được ưu tiên. Agent xem bài, đánh giá hữu ích; người biên tập (`kb:manage`) soạn có xem trước. Panel gợi ý trong **hộp thư** (theo tin cuối của khách) và **softphone** (theo chiến dịch, hoặc tự tìm) | `apps/api/src/kb/`, `pages/KbPage.tsx`, `components/KbPanel.tsx` |
+| **Zalo ZNS** | Nút "Gửi ZNS" trên Customer 360: chọn OA, mẫu đã duyệt (lấy từ Zalo, lưu đệm 10 phút), điền tham số có xem trước, gửi tới số điện thoại. Mẫu quảng cáo cần đồng ý Zalo. Tin gửi được ghi thành tương tác kênh ZALO (gửi đi) trong lịch sử khách. OA giả lập có sẵn 3 mẫu demo | `zalo/zns.service.ts`, `components/SendZnsButton.tsx` |
+| **Facebook Messenger** | Khai báo trang (Page ID, App secret, Page access token — mã hóa bằng `CRM_DATA_KEY`). Webhook `GET` xác minh `hub.verify_token`, `POST` kiểm `X-Hub-Signature-256` (HMAC-SHA256 trên body gốc), chống trùng theo `mid`, ghi cả tin trang trả lời từ công cụ của Meta. **Cùng hộp thư** với Zalo (component chung theo kênh): nhận, trả lời trong **24 giờ** (Graph API `me/messages`, `messaging_type: RESPONSE`), gắn khách hàng, kết thúc kèm kết quả. Token hết hạn (lỗi 190) đánh dấu trang lỗi | `apps/api/src/messenger/`, `pages/InboxPage.tsx`, `pages/MessengerChannelsPage.tsx` |
+
+**Quyền mới:** `kb:read` (mọi vai trò), `kb:manage` (tenant admin, giám sát, QA). Ghi nhận đồng ý: `customer:manage`; cài đặt, nhập danh sách, DNC quốc gia: `campaign:manage`.
+
+**Cấu hình mới:** `ZALO_BUSINESS_URL`, `FACEBOOK_GRAPH_URL` (mặc định là địa chỉ thật, chỉ đổi khi kiểm thử). Body JSON tối đa 2 MB (lô DNC).
+
+**Hạn chế đã biết của P6:**
+- Đồng ý theo số điện thoại; khách đổi số thì phải ghi nhận lại. Chưa có luồng khách **tự** đăng ký/hủy (link trong SMS, cú pháp trả lời "TU CHOI").
+- Đồng bộ DNC quốc gia chạy trên trình duyệt người dùng (tệp vài triệu số cần vài phút và giữ tab mở); chưa tự tải từ nguồn của cơ quan quản lý.
+- Knowledge base chưa có phân quyền theo nhóm, chưa có phiên bản/lịch sử sửa bài, chưa đính kèm ảnh.
+- ZNS: chưa nhận trạng thái đã nhận/đã đọc (webhook `user_received_message`), chưa hiển thị hạn mức còn lại; chưa gửi theo lô.
+- Messenger: chưa gửi ảnh/tệp, chưa dùng thẻ `HUMAN_AGENT` (trả lời đến 7 ngày, cần Meta duyệt); chưa có Instagram.
+- Chưa kiểm chứng với Zalo ZNS và Meta thật; đã kiểm tra chữ ký, định dạng sự kiện, luồng hộp thư và ZNS bằng unit test và trang/OA giả lập.
 

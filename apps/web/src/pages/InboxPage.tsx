@@ -2,23 +2,32 @@ import { ExperimentOutlined, SendOutlined, UserOutlined } from '@ant-design/icon
 import {
   Permission,
   type DispositionDto,
+  type InboxConversationDetail,
+  type InboxConversationDto,
+  type InboxProvider,
   type InteractionDto,
-  type ZaloAccountDto,
-  type ZaloConversationDetail,
-  type ZaloConversationDto,
 } from '@crm/shared';
 import { Alert, App, Avatar, Badge, Button, Card, Empty, Input, List, Modal, Segmented, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { CustomerPicker } from '../components/CustomerPicker';
+import { KbPanel } from '../components/KbPanel';
 import { formatDateTime } from '../format';
 import { useCan, useMe } from '../me';
+
+type Conv = InboxConversationDto;
+type ConvDetail = InboxConversationDetail;
+
+const PROVIDER: Record<InboxProvider, { title: string; user: string; account: string; window: string; color: string }> = {
+  zalo: { title: 'Hộp thư Zalo', user: 'Người dùng Zalo', account: 'OA', window: 'Đã quá 7 ngày từ tin nhắn cuối của khách: Zalo không cho phép OA gửi tin tư vấn.', color: '#0068ff' },
+  messenger: { title: 'Hộp thư Messenger', user: 'Người dùng Messenger', account: 'trang', window: 'Đã quá 24 giờ từ tin nhắn cuối của khách: Messenger không cho trang trả lời.', color: '#0866ff' },
+};
 
 type View = 'waiting' | 'mine' | 'open' | 'recent';
 const POLL_MS = 4000;
 
-const STATE: Record<ZaloConversationDto['state'], { color: string; label: string }> = {
+const STATE: Record<Conv['state'], { color: string; label: string }> = {
   incoming: { color: 'gold', label: 'Chờ nhận' },
   connected: { color: 'blue', label: 'Đang xử lý' },
   ended: { color: 'default', label: 'Đã kết thúc' },
@@ -36,26 +45,24 @@ const ATTACHMENT_LABEL: Record<string, string> = {
   location: 'Vị trí',
 };
 
-function title(c: ZaloConversationDto): string {
-  return c.customer?.name ?? c.displayName ?? `Người dùng Zalo ${c.zaloUserId.slice(-4)}`;
+function title(c: Conv): string {
+  const who = c.channel === 'MESSENGER' ? PROVIDER.messenger.user : PROVIDER.zalo.user;
+  return c.customer?.name ?? c.displayName ?? `${who} ${c.externalUserId.slice(-4)}`;
 }
 
-/** Simulator: send a message as a Zalo user to a simulated OA. */
-function SimulateButton({ onDone }: { onDone: (c: ZaloConversationDetail) => void }) {
+/** Simulator: send a message as a user to a simulated OA / page. */
+function SimulateButton({ provider, onDone }: { provider: InboxProvider; onDone: (c: ConvDetail) => void }) {
   const { message } = App.useApp();
   const [open, setOpen] = useState(false);
-  const [accounts, setAccounts] = useState<ZaloAccountDto[]>([]);
+  const [accounts, setAccounts] = useState<{ id: string; name: string; simulated: boolean; status: string }[]>([]);
   const [accountId, setAccountId] = useState<string>();
   const [name, setName] = useState('Khách thử');
   const [text, setText] = useState('Chào bạn, tôi muốn hỏi về thẻ tín dụng');
-  const can = useCan();
 
   const show = async () => {
-    if (can(Permission.ChannelManage)) {
-      const list = (await api<ZaloAccountDto[]>('/channels/zalo')).filter((a) => a.simulated && a.status !== 'disabled');
-      setAccounts(list);
-      setAccountId(list[0]?.id);
-    }
+    const list = (await api<typeof accounts>(`/inbox/${provider}/accounts`)).filter((a) => a.simulated && a.status !== 'disabled');
+    setAccounts(list);
+    setAccountId(list[0]?.id);
     setOpen(true);
   };
 
@@ -68,13 +75,13 @@ function SimulateButton({ onDone }: { onDone: (c: ZaloConversationDetail) => voi
       </Tooltip>
       <Modal
         open={open}
-        title="Giả lập tin nhắn Zalo đến"
+        title={`Giả lập tin nhắn đến (${PROVIDER[provider].title.replace("Hộp thư ", "")})`}
         okText="Gửi"
         okButtonProps={{ disabled: !accountId || !text.trim() }}
         onCancel={() => setOpen(false)}
         onOk={async () => {
           try {
-            const c = await api<ZaloConversationDetail>('/inbox/zalo/simulate', {
+            const c = await api<ConvDetail>(`/inbox/${provider}/simulate`, {
               method: 'POST',
               body: JSON.stringify({ accountId, text, displayName: name || undefined }),
             });
@@ -86,11 +93,11 @@ function SimulateButton({ onDone }: { onDone: (c: ZaloConversationDetail) => voi
         }}
       >
         {accounts.length === 0 ? (
-          <Alert type="info" showIcon message="Chưa có OA giả lập. Quản trị viên tạo một OA giả lập ở Cấu hình → Kênh nhắn tin." />
+          <Alert type="info" showIcon message={`Chưa có ${PROVIDER[provider].account} giả lập. Quản trị viên tạo ở Kênh nhắn tin.`} />
         ) : (
           <Space direction="vertical" style={{ width: '100%' }}>
             <Select style={{ width: '100%' }} value={accountId} onChange={setAccountId} options={accounts.map((a) => ({ value: a.id, label: a.name }))} aria-label="OA" />
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên Zalo của khách" aria-label="Tên khách" />
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên hiển thị của khách" aria-label="Tên khách" />
             <Input.TextArea rows={3} value={text} onChange={(e) => setText(e.target.value)} aria-label="Nội dung" />
           </Space>
         )}
@@ -99,16 +106,17 @@ function SimulateButton({ onDone }: { onDone: (c: ZaloConversationDetail) => voi
   );
 }
 
-/** Agent inbox for Zalo OA conversations. */
-export function ZaloInboxPage() {
+/** Agent inbox for a messaging channel (Zalo OA or Facebook Messenger). */
+export function InboxPage({ provider }: { provider: InboxProvider }) {
+  const can = useCan();
   const me = useMe();
   const navigate = useNavigate();
   const { message } = App.useApp();
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('c');
   const [view, setView] = useState<View>('open');
-  const [list, setList] = useState<ZaloConversationDto[] | null>(null);
-  const [detail, setDetail] = useState<ZaloConversationDetail | null>(null);
+  const [list, setList] = useState<Conv[] | null>(null);
+  const [detail, setDetail] = useState<ConvDetail | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [simulator, setSimulator] = useState(false);
@@ -121,17 +129,17 @@ export function ZaloInboxPage() {
 
   const loadList = useCallback(() => {
     if (document.hidden) return;
-    api<ZaloConversationDto[]>(`/inbox/zalo?view=${view}`)
+    api<Conv[]>(`/inbox/${provider}?view=${view}`)
       .then(setList)
       .catch(() => setList((l) => l ?? []));
-  }, [view]);
+  }, [view, provider]);
 
   const loadDetail = useCallback(() => {
     if (!selectedId || document.hidden) return;
-    api<ZaloConversationDetail>(`/inbox/zalo/${selectedId}`)
+    api<ConvDetail>(`/inbox/${provider}/${selectedId}`)
       .then(setDetail)
       .catch(() => undefined);
-  }, [selectedId]);
+  }, [selectedId, provider]);
 
   useEffect(() => {
     setList(null);
@@ -163,7 +171,7 @@ export function ZaloInboxPage() {
 
   const select = (id: string) => setParams({ c: id });
 
-  const act = async (fn: () => Promise<ZaloConversationDetail>, ok?: string) => {
+  const act = async (fn: () => Promise<ConvDetail>, ok?: string) => {
     setBusy(true);
     try {
       const d = await fn();
@@ -181,7 +189,7 @@ export function ZaloInboxPage() {
 
   const send = async () => {
     if (!detail || !text.trim()) return;
-    const d = await act(() => api(`/inbox/zalo/${detail.interactionId}/reply`, { method: 'POST', body: JSON.stringify({ text }) }));
+    const d = await act(() => api(`/inbox/${provider}/${detail.interactionId}/reply`, { method: 'POST', body: JSON.stringify({ text }) }));
     if (d) {
       const last = d.messages[d.messages.length - 1];
       if (last?.status === 'failed') message.error(`Gửi thất bại: ${last.error ?? ''}`);
@@ -191,7 +199,7 @@ export function ZaloInboxPage() {
 
   const end = async () => {
     if (!detail) return;
-    const d = await act(() => api(`/inbox/zalo/${detail.interactionId}/end`, { method: 'POST' }));
+    const d = await act(() => api(`/inbox/${provider}/${detail.interactionId}/end`, { method: 'POST' }));
     if (d && dispositionId && d.state === 'ended') {
       try {
         await api<InteractionDto>(`/interactions/${d.interactionId}/disposition`, {
@@ -207,16 +215,17 @@ export function ZaloInboxPage() {
   };
 
   const mine = detail?.agent?.id === me.user.id;
+  const lastInbound = detail ? [...detail.messages].reverse().find((m) => m.direction === 'in' && m.body)?.body ?? null : null;
   const open = detail && (detail.state === 'incoming' || detail.state === 'connected');
 
   return (
     <div style={{ display: 'flex', gap: 16, height: 'calc(100vh - 112px)', minHeight: 480 }}>
       <Card
         size="small"
-        title="Hộp thư Zalo"
+        title={PROVIDER[provider].title}
         style={{ width: 340, display: 'flex', flexDirection: 'column' }}
         styles={{ body: { flex: 1, overflowY: 'auto', padding: 0 } }}
-        extra={simulator && <SimulateButton onDone={(c) => { setView('open'); select(c.interactionId); loadList(); }} />}
+        extra={simulator && <SimulateButton provider={provider} onDone={(c) => { setView('open'); select(c.interactionId); loadList(); }} />}
       >
         <div style={{ padding: 8 }}>
           <Segmented
@@ -244,7 +253,7 @@ export function ZaloInboxPage() {
               <List.Item.Meta
                 avatar={
                   <Badge count={c.unanswered} size="small">
-                    <Avatar icon={<UserOutlined />} style={{ background: '#0068ff' }} />
+                    <Avatar icon={<UserOutlined />} style={{ background: PROVIDER[provider].color }} />
                   </Badge>
                 }
                 title={
@@ -306,7 +315,7 @@ export function ZaloInboxPage() {
           open && (
             <Space>
               {!mine && (
-                <Button size="small" loading={busy} onClick={() => void act(() => api(`/inbox/zalo/${detail.interactionId}/claim`, { method: 'POST' }), 'Đã nhận hội thoại')}>
+                <Button size="small" loading={busy} onClick={() => void act(() => api(`/inbox/${provider}/${detail.interactionId}/claim`, { method: 'POST' }), 'Đã nhận hội thoại')}>
                   {detail.agent ? `Nhận lại (đang: ${detail.agent.name})` : 'Nhận xử lý'}
                 </Button>
               )}
@@ -329,7 +338,7 @@ export function ZaloInboxPage() {
                       maxWidth: '70%',
                       padding: '6px 10px',
                       borderRadius: 10,
-                      background: m.direction === 'out' ? (m.status === 'failed' ? '#fff1f0' : '#0068ff') : '#fff',
+                      background: m.direction === 'out' ? (m.status === 'failed' ? '#fff1f0' : PROVIDER[provider].color) : '#fff',
                       color: m.direction === 'out' && m.status !== 'failed' ? '#fff' : undefined,
                       border: m.direction === 'in' ? '1px solid #f0f0f0' : m.status === 'failed' ? '1px solid #ffa39e' : undefined,
                     }}
@@ -382,7 +391,7 @@ export function ZaloInboxPage() {
                   </Button>
                 </Space.Compact>
               ) : (
-                <Alert style={{ marginTop: 8 }} type="warning" showIcon message="Đã quá 7 ngày từ tin nhắn cuối của khách: Zalo không cho phép OA gửi tin tư vấn." />
+                <Alert style={{ marginTop: 8 }} type="warning" showIcon message={PROVIDER[provider].window} />
               )
             ) : (
               <Typography.Text type="secondary" style={{ marginTop: 8 }}>
@@ -393,6 +402,12 @@ export function ZaloInboxPage() {
         )}
       </Card>
 
+      {can(Permission.KbRead) && (
+        <Card size="small" title="Gợi ý trả lời" style={{ width: 300, overflowY: 'auto' }}>
+          <KbPanel context={lastInbound} compact />
+        </Card>
+      )}
+
       <Modal
         open={linking}
         title="Gắn hội thoại với khách hàng"
@@ -401,12 +416,12 @@ export function ZaloInboxPage() {
         onCancel={() => setLinking(false)}
         onOk={async () => {
           if (!detail || !linkTo) return;
-          await act(() => api(`/inbox/zalo/${detail.interactionId}/customer`, { method: 'PUT', body: JSON.stringify({ customerId: linkTo }) }), 'Đã gắn khách hàng');
+          await act(() => api(`/inbox/${provider}/${detail.interactionId}/customer`, { method: 'PUT', body: JSON.stringify({ customerId: linkTo }) }), 'Đã gắn khách hàng');
           setLinking(false);
           setLinkTo(null);
         }}
       >
-        <Typography.Paragraph type="secondary">Các hội thoại sau này của người dùng Zalo này sẽ tự gắn với khách hàng đã chọn.</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">Các hội thoại sau này của người dùng này sẽ tự gắn với khách hàng đã chọn.</Typography.Paragraph>
         <CustomerPicker value={linkTo} onChange={setLinkTo} />
       </Modal>
 

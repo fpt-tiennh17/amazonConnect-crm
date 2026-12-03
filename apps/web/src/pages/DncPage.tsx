@@ -5,7 +5,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, describeError } from '../api';
 import { formatDateTime } from '../format';
 
-const SOURCE: Record<DncEntry['source'], string> = { manual: 'Nhập tay', import: 'Nhập danh sách', agent: 'Khách yêu cầu khi gọi' };
+const SOURCE: Record<DncEntry['source'], string> = {
+  manual: 'Nhập tay',
+  import: 'Nhập danh sách',
+  agent: 'Khách yêu cầu khi gọi',
+  national: 'DNC quốc gia',
+};
 
 /** Tenant do-not-call list: every campaign skips these numbers. */
 export function DncPage() {

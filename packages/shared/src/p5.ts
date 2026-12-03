@@ -330,11 +330,15 @@ export interface ZaloMessageDto {
   createdAt: string;
 }
 
-export interface ZaloConversationDto {
+/** A conversation of a messaging channel (Zalo OA or Facebook Messenger). */
+export interface InboxConversationDto {
   interactionId: string;
+  channel: 'ZALO' | 'MESSENGER';
+  /** Zalo OA or Facebook page. */
   accountId: string;
   accountName: string;
-  zaloUserId: string;
+  /** Zalo user id or Messenger PSID. */
+  externalUserId: string;
   displayName: string | null;
   customer: { id: string; name: string } | null;
   state: 'incoming' | 'connected' | 'ended' | 'missed';
@@ -345,14 +349,18 @@ export interface ZaloConversationDto {
   lastInboundAt: string | null;
   /** Messages from the customer after the agent's last reply. */
   unanswered: number;
-  /** false once the 7-day reply window has passed. */
+  /** false once the reply window (Zalo 7 days, Messenger 24 h) has passed. */
   canReply: boolean;
   simulated: boolean;
 }
 
-export interface ZaloConversationDetail extends ZaloConversationDto {
+export interface InboxConversationDetail extends InboxConversationDto {
   messages: ZaloMessageDto[];
 }
+
+export type ZaloConversationDto = InboxConversationDto;
+export type ZaloConversationDetail = InboxConversationDetail;
+export type InboxMessageDto = ZaloMessageDto;
 
 export function zaloCanReply(lastInboundAt: string | Date | null, now: Date = new Date()): boolean {
   if (!lastInboundAt) return false;

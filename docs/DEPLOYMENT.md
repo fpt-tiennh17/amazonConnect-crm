@@ -103,7 +103,19 @@ Nên diễn tập khôi phục định kỳ trên một máy khác.
 5. Bấm **Kết nối Zalo OA** và đồng ý cấp quyền. Trạng thái chuyển "Hoạt động"; worker tự làm mới token.
 6. Nhắn thử từ một tài khoản Zalo tới OA: tin hiện trong menu **Zalo**.
 
-## 5c. Kiểm tra trước khi đưa vào sử dụng
+## 5c. Kết nối Facebook Messenger
+
+1. Ứng dụng Meta (developers.facebook.com) loại Business, thêm sản phẩm Messenger, liên kết trang, xin quyền `pages_messaging`; tạo **Page access token** dài hạn.
+2. CRM → **Kênh nhắn tin → Facebook Messenger → Thêm trang**: Page ID, App ID, App secret, Page access token.
+3. Mở dòng của trang, chép **Callback URL** và **Verify token** vào Webhooks của ứng dụng (đối tượng Page), đăng ký sự kiện `messages`, `message_echoes`; đăng ký ứng dụng cho trang.
+4. Nhắn thử tới trang: tin hiện trong menu **Messenger**.
+
+## 5d. Tuân thủ quảng cáo
+
+- **Chiến dịch → DNC → Đồng ý quảng cáo**: bật "Chỉ gọi quảng cáo cho số đã đồng ý" nếu đơn vị áp dụng; nhập danh sách đồng ý đã thu thập.
+- **DNC quốc gia**: tải tệp mới nhất định kỳ (ví dụ hằng tuần) và đồng bộ.
+
+## 5e. Kiểm tra trước khi đưa vào sử dụng
 
 1. Trang **Amazon Connect** → **Kiểm tra kết nối** cho từng instance: mọi mục phải *Đạt* (hoặc *Bỏ qua* với lý do hợp lý).
 2. Trang **Hệ thống**: mọi thành phần xanh, có bản sao lưu đầu tiên.

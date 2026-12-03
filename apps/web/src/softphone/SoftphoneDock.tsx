@@ -16,6 +16,7 @@ import {
   Badge,
   Button,
   Card,
+  Collapse,
   DatePicker,
   Descriptions,
   Divider,
@@ -31,6 +32,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { KbPanel } from '../components/KbPanel';
 import { CHANNEL_TAG, directionLabel } from '../format';
 import { useCan } from '../me';
 import { useSoftphone, type ActiveContact, type ContactPhase } from './SoftphoneContext';
@@ -338,6 +340,7 @@ function Simulator() {
 
 export function SoftphoneDock() {
   const sp = useSoftphone();
+  const can = useCan();
   const hasInstance = !!sp.config?.instance;
   const country = sp.config?.defaultCountry ?? 'VN';
 
@@ -387,6 +390,21 @@ export function SoftphoneDock() {
       )}
 
       {!hasInstance && sp.config?.simulatorEnabled && <Simulator />}
+
+      {can(Permission.KbRead) && (
+        <Collapse
+          size="small"
+          style={{ marginTop: 12 }}
+          defaultActiveKey={sp.contact ? ['kb'] : []}
+          items={[
+            {
+              key: 'kb',
+              label: 'Tri thức',
+              children: <KbPanel compact context={sp.contact?.campaign?.campaignName ?? null} />,
+            },
+          ]}
+        />
+      )}
     </div>
   );
 }

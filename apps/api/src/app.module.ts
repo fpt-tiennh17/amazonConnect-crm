@@ -6,6 +6,14 @@ import { KeycloakAdminClient } from './admin/keycloak-admin.client';
 import { PlatformTenantsService } from './admin/platform-tenants.service';
 import { SystemController } from './admin/system.controller';
 import { AuditController } from './audit/audit.controller';
+import { ComplianceController } from './compliance/compliance.controller';
+import { ComplianceService } from './compliance/compliance.service';
+import { KbController } from './kb/kb.controller';
+import { KbService } from './kb/kb.service';
+import { MessengerInboxController, MessengerPagesController, MessengerWebhookController } from './messenger/messenger.controller';
+import { MessengerService } from './messenger/messenger.service';
+import { ZnsController } from './zalo/zns.controller';
+import { ZnsService } from './zalo/zns.service';
 import { AuditInterceptor } from './audit/audit.interceptor';
 import { AuditService } from './audit/audit.service';
 import { AuthGuard } from './auth/auth.guard';
@@ -78,6 +86,12 @@ import { UsersService } from './users/users.service';
     ZaloOAuthController,
     ZaloWebhookController,
     ZaloInboxController,
+    ComplianceController,
+    KbController,
+    ZnsController,
+    MessengerPagesController,
+    MessengerWebhookController,
+    MessengerInboxController,
   ],
   providers: [
     OidcService,
@@ -102,6 +116,10 @@ import { UsersService } from './users/users.service';
     ContactLensService,
     ZaloAccountsService,
     ZaloInboxService,
+    ComplianceService,
+    KbService,
+    ZnsService,
+    MessengerService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

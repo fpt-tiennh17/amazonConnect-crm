@@ -446,6 +446,7 @@ export class CampaignsService {
         sql`select id from campaign_contacts where campaign_id = ${campaignId} and reserved_by = ${p.userId} and status = 'reserved'`,
       );
       if (held) return this.contactTx(tx, held.id);
+      if (c.purpose === 'advertising') await this.parkWithoutConsent(tx, campaignId);
       const gap = c.purpose === 'advertising' ? ADVERTISING_MIN_GAP_HOURS : 0;
       const [r] = await rows<{ id: string }>(
         tx,
@@ -502,6 +503,9 @@ export class CampaignsService {
         await tx.execute(sql`update campaign_contacts set status = 'dnc', reserved_by = null, updated_at = now() where id = ${contactId}`);
         throw new ConflictException('Số này nằm trong danh sách không gọi (DNC)');
       }
+      if (c.purpose === 'advertising' && (await this.parkWithoutConsent(tx, String(cc.campaign_id), contactId))) {
+        throw new ConflictException('Khách chưa đồng ý (hoặc đã rút đồng ý) nhận cuộc gọi quảng cáo');
+      }
       const [a] = await rows<{ id: string }>(
         tx,
         sql`insert into campaign_attempts (tenant_id, campaign_id, campaign_contact_id, phone_e164, attempt_no,
@@ -526,6 +530,24 @@ export class CampaignsService {
       throw new ConflictException(`Ngoài khung giờ gọi của chiến dịch (${c.window_start}–${c.window_end})`);
     }
     return c;
+  }
+
+  /**
+   * Advertising campaigns: parks pending contacts whose voice consent was withdrawn, or
+   * missing when the tenant requires consent. Returns how many were parked.
+   */
+  private async parkWithoutConsent(tx: Tx, campaignId: string, contactId?: string): Promise<number> {
+    const r = await rows(
+      tx,
+      sql`update campaign_contacts cc set status = 'no_consent', reserved_by = null, updated_at = now()
+            from tenants t
+           where t.id = cc.tenant_id and cc.campaign_id = ${campaignId}::uuid and cc.status in ('pending', 'reserved')
+             and ${contactId ? sql`cc.id = ${contactId}::uuid` : sql`true`}
+             and (crm_consent(cc.tenant_id, cc.phone_e164, 'voice') is false
+                  or (t.require_marketing_consent and crm_consent(cc.tenant_id, cc.phone_e164, 'voice') is null))
+          returning cc.id`,
+    );
+    return r.length;
   }
 
   private async timezone(tx: Tx): Promise<string> {

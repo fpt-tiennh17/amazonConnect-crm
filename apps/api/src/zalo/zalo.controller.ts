@@ -201,7 +201,16 @@ export class ZaloWebhookController {
 @Controller('inbox/zalo')
 @RequirePermissions(Permission.ChannelSend)
 export class ZaloInboxController {
-  constructor(private readonly inbox: ZaloInboxService) {}
+  constructor(
+    private readonly inbox: ZaloInboxService,
+    private readonly accounts: ZaloAccountsService,
+  ) {}
+
+  /** OAs an agent can pick for the simulator (no secrets). */
+  @Get('accounts')
+  async accountList() {
+    return (await this.accounts.list()).map((a) => ({ id: a.id, name: a.name, simulated: a.simulated, status: a.status }));
+  }
 
   @Get()
   list(@Query(new ZodPipe(zaloListQuery)) q: z.infer<typeof zaloListQuery>) {

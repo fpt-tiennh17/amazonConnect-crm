@@ -7,3 +7,4 @@ export * from './service';
 export * from './outbound';
 export * from './ops';
 export * from './p5';
+export * from './p6';
