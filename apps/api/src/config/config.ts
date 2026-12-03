@@ -43,6 +43,14 @@ const schema = z.object({
   KEYCLOAK_REALM: z.string().default('crm'),
   KEYCLOAK_ADMIN_CLIENT_ID: z.string().default('crm-admin'),
   CRM_KEYCLOAK_ADMIN_SECRET: blankAsUnset(z.string().min(16)),
+  /**
+   * Encrypts channel secrets and tokens stored in the database (Zalo OA). Any string of
+   * 32+ characters (openssl rand -base64 32). Must be the same for API and worker.
+   */
+  CRM_DATA_KEY: blankAsUnset(z.string().min(32)),
+  /** Overridable for tests; defaults are Zalo's production endpoints. */
+  ZALO_OPENAPI_URL: z.string().url().default('https://openapi.zalo.me'),
+  ZALO_OAUTH_URL: z.string().url().default('https://oauth.zaloapp.com'),
   CRM_BOOTSTRAP_TENANT_SLUG: z.string().optional(),
   CRM_BOOTSTRAP_TENANT_NAME: z.string().optional(),
 });

@@ -10,7 +10,7 @@ export interface Principal {
   email: string | null;
   displayName: string | null;
   roles: Role[];
-  tenant: { id: string; slug: string; name: string; defaultCountry: string };
+  tenant: { id: string; slug: string; name: string; defaultCountry: string; timezone: string };
   /** Every tenant slug the user may switch to. */
   tenants: string[];
 }

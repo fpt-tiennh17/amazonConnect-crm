@@ -17,6 +17,7 @@ import { Dialer } from './dialer';
 import { Mailer } from './mailer';
 import { QueueMetricsPoller } from './queue-metrics';
 import { SlaWatcher } from './sla-watcher';
+import { ZaloTokenRefresher } from './zalo-tokens';
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -31,6 +32,8 @@ const SLA_WATCHER_ENABLED = (process.env.SLA_WATCHER_ENABLED ?? 'true') === 'tru
 const SMTP_URL = process.env.SMTP_URL?.trim() || undefined;
 const SMTP_FROM = process.env.SMTP_FROM?.trim() || 'CRM <no-reply@localhost>';
 const PUBLIC_URL = process.env.CRM_PUBLIC_URL?.trim() || undefined;
+const DATA_KEY = process.env.CRM_DATA_KEY?.trim() || undefined;
+const ZALO_OAUTH_URL = process.env.ZALO_OAUTH_URL?.trim() || 'https://oauth.zaloapp.com';
 const HEALTH_PORT = Number(process.env.WORKER_HEALTH_PORT ?? 3001);
 const SYSTEM_QUEUE = 'system';
 
@@ -45,6 +48,7 @@ const dialer =
 const slaWatcher = pool && SLA_WATCHER_ENABLED ? new SlaWatcher(pool) : null;
 const mailer = pool ? new Mailer(pool, { smtpUrl: SMTP_URL, from: SMTP_FROM, publicUrl: PUBLIC_URL }) : null;
 let lastHeartbeat: Date | null = null;
+const zaloTokens = pool ? new ZaloTokenRefresher(pool, DATA_KEY, ZALO_OAUTH_URL) : null;
 
 function componentReports(): Record<string, ComponentReport> {
   const out: Record<string, ComponentReport> = {
@@ -72,6 +76,10 @@ function componentReports(): Record<string, ComponentReport> {
   if (mailer) {
     const s = mailer.status();
     out.mailer = { ok: s.ok, detail: { ...s, intervalSec: 30 } };
+  }
+  if (zaloTokens) {
+    const s = zaloTokens.status();
+    out['zalo-tokens'] = { ok: s.ok, detail: { ...s, intervalSec: 30 } };
   }
   return out;
 }
@@ -108,6 +116,7 @@ async function start(): Promise<void> {
     mailer.start();
     if (!mailer.configured) console.log('[worker] SMTP_URL not set: notifications are in-app only');
   }
+  zaloTokens?.start();
   reporter?.start();
 
   createServer((req, res) => {
@@ -141,6 +150,7 @@ async function shutdown(signal: string): Promise<void> {
   slaWatcher?.stop();
   mailer?.stop();
   reporter?.stop();
+  zaloTokens?.stop();
   await worker.close();
   await queue.close();
   await pool?.end();

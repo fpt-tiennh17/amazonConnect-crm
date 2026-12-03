@@ -215,6 +215,8 @@ export const NOTIFICATION_KINDS = [
   'case_sla_breached',
   'case_first_response_breached',
   'campaign_paused',
+  'qa_submitted',
+  'qa_disputed',
   'system',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];

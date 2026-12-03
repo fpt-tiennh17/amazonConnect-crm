@@ -56,6 +56,8 @@ services:
       # User & tenant management through Keycloak's Admin API (service account "crm-admin").
       KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth
       CRM_KEYCLOAK_ADMIN_SECRET: ${CRM_KEYCLOAK_ADMIN_SECRET:-}
+      # Encrypts channel secrets/tokens in the database (Zalo OA). Same value for api and worker.
+      CRM_DATA_KEY: ${CRM_DATA_KEY:-}
       # Connectivity check (Amazon Connect page) also uses sts:GetCallerIdentity, connect:DescribeInstance,
       # kinesis:DescribeStreamSummary.
       # Call recordings are streamed from S3 (s3:GetObject, plus kms:Decrypt if the bucket uses KMS).
@@ -92,6 +94,8 @@ services:
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-CRM <no-reply@example.com>}
       CRM_PUBLIC_URL: ${CRM_PUBLIC_URL}
+      # Keeps Zalo OA tokens refreshed (same value as for the api).
+      CRM_DATA_KEY: ${CRM_DATA_KEY:-}
       # AWS credentials for Kinesis (CTR) and Connect queue metrics. Prefer an instance role / IAM Roles Anywhere;
       # otherwise set these in .env for a least-privilege IAM user.
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}

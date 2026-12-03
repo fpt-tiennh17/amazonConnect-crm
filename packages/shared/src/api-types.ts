@@ -11,6 +11,8 @@ export interface MeResponse {
     slug: string;
     name: string;
     defaultCountry: string;
+    /** IANA time zone used for "today", SLA business hours and reports. */
+    timezone: string;
   };
   tenants: string[];
   roles: Role[];

@@ -44,6 +44,14 @@ export const Permission = {
   UserManage: 'user:manage',
   /** System health: worker components, backups, database. */
   SystemView: 'system:view',
+  /** Reports and analytics (interactions, agents, campaigns, SLA). */
+  ReportView: 'report:view',
+  /** Evaluate interactions and manage QA scorecards. */
+  QaEvaluate: 'qa:evaluate',
+  /** See and respond to one's own QA evaluations. */
+  QaSelf: 'qa:self',
+  /** Configure messaging channels (Zalo OA). */
+  ChannelManage: 'channel:manage',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -71,6 +79,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.ChannelSend,
     P.UserManage,
     P.SystemView,
+    P.ReportView,
+    P.QaEvaluate,
+    P.ChannelManage,
   ],
   supervisor: [
     P.TenantRead,
@@ -89,6 +100,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.CampaignManage,
     P.CampaignWork,
     P.ChannelSend,
+    P.ReportView,
+    P.QaEvaluate,
   ],
   agent: [
     P.TenantRead,
@@ -101,8 +114,18 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.CaseManage,
     P.CampaignWork,
     P.ChannelSend,
+    P.QaSelf,
   ],
-  qa: [P.TenantRead, P.UserRead, P.CustomerRead, P.InteractionRead, P.CaseRead, P.RecordingListen],
+  qa: [
+    P.TenantRead,
+    P.UserRead,
+    P.CustomerRead,
+    P.InteractionRead,
+    P.CaseRead,
+    P.RecordingListen,
+    P.ReportView,
+    P.QaEvaluate,
+  ],
 };
 
 /** Keep only roles this product knows about (Keycloak adds default-roles-*, offline_access, ...). */

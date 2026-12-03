@@ -29,7 +29,20 @@ import { DispositionsService } from './dispositions/dispositions.service';
 import { HealthController } from './health/health.controller';
 import { InteractionsController } from './interactions/interactions.controller';
 import { InteractionsService } from './interactions/interactions.service';
+import { ContactLensService } from './qa/contact-lens.service';
+import { QaController } from './qa/qa.controller';
+import { QaService } from './qa/qa.service';
 import { RecordingsController } from './recordings/recordings.controller';
+import { ReportsController } from './reports/reports.controller';
+import { ReportsService } from './reports/reports.service';
+import { ZaloAccountsService } from './zalo/zalo-accounts.service';
+import {
+  ZaloAccountsController,
+  ZaloInboxController,
+  ZaloOAuthController,
+  ZaloWebhookController,
+} from './zalo/zalo.controller';
+import { ZaloInboxService } from './zalo/zalo-inbox.service';
 import { SoftphoneController } from './softphone/softphone.controller';
 import { TenantsService } from './tenants/tenants.service';
 import { MeController } from './users/me.controller';
@@ -59,6 +72,12 @@ import { UsersService } from './users/users.service';
     AdminUsersController,
     PlatformTenantsController,
     SystemController,
+    ReportsController,
+    QaController,
+    ZaloAccountsController,
+    ZaloOAuthController,
+    ZaloWebhookController,
+    ZaloInboxController,
   ],
   providers: [
     OidcService,
@@ -78,6 +97,11 @@ import { UsersService } from './users/users.service';
     KeycloakAdminClient,
     AdminUsersService,
     PlatformTenantsService,
+    ReportsService,
+    QaService,
+    ContactLensService,
+    ZaloAccountsService,
+    ZaloInboxService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

@@ -22,6 +22,7 @@ export function CustomerFormPage() {
     if (!id) {
       form.setFieldsValue({
         kind: 'individual',
+        fullName: params.get('name') || undefined,
         email: params.get('email') ?? undefined,
         phones: [{ phone: params.get('phone') ?? '', label: 'Di động' }],
       });
