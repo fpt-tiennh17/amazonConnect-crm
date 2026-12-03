@@ -1,6 +1,8 @@
 /** P1 Agent Desktop contracts shared by api, worker and web. */
+import type { CampaignCallContext } from './outbound';
 
-export const CHANNELS = ['VOICE', 'CHAT', 'TASK', 'EMAIL'] as const;
+/** SMS is an Amazon Connect chat with subtype connect:SMS, or a message sent from the CRM. */
+export const CHANNELS = ['VOICE', 'CHAT', 'SMS', 'TASK', 'EMAIL'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 export const DIRECTIONS = ['INBOUND', 'OUTBOUND', 'TRANSFER', 'CALLBACK', 'API', 'OTHER'] as const;
@@ -107,6 +109,9 @@ export interface InteractionDto {
   disposedAt: string | null;
   hasRecording: boolean;
   simulated: boolean;
+  /** SMS text or Task description. */
+  summary: string | null;
+  campaignId: string | null;
 }
 
 export interface ContactEventInput {
@@ -121,12 +126,18 @@ export interface ContactEventInput {
   connectInstanceId?: string | null;
   occurredAt?: string;
   simulated?: boolean;
+  /** Preview dialling: the campaign attempt this call belongs to (CCP calls carry no attributes). */
+  campaignAttemptId?: string | null;
 }
 
 export interface ContactEventResponse {
   interaction: InteractionDto;
   /** Candidates for screen pop (only on "incoming"). */
   matches: CustomerSummary[];
+  /** Set when the contact belongs to an outbound campaign. */
+  campaign?: CampaignCallContext | null;
+  /** Set when the contact is a Task created for a case. */
+  caseId?: string | null;
 }
 
 export interface DispositionSubmit {

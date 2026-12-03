@@ -19,6 +19,9 @@ function toDto(r: Row): ConnectInstanceDto {
     agentEventStreamArn: r.agentEventStreamArn,
     recordingBucket: r.recordingBucket,
     ssoLoginUrl: r.ssoLoginUrl,
+    taskFlowId: r.taskFlowId,
+    smsOriginationIdentity: r.smsOriginationIdentity,
+    smsConfigurationSet: r.smsConfigurationSet,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
   };

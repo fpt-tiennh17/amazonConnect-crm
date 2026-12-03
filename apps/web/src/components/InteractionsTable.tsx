@@ -3,7 +3,7 @@ import { App, Button, Table, Tag, Tooltip } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, describeError } from '../api';
-import { DIRECTION_LABEL, formatDateTime, formatDuration, STATE_TAG } from '../format';
+import { CHANNEL_TAG, directionLabel, formatDateTime, formatDuration, stateTag } from '../format';
 import { useCan } from '../me';
 import { RecordingButton } from './RecordingButton';
 
@@ -11,12 +11,14 @@ import { RecordingButton } from './RecordingButton';
 export function InteractionsTable({
   customerId,
   caseId,
+  campaignId,
   mine,
   showCustomer = true,
   reloadKey,
 }: {
   customerId?: string;
   caseId?: string;
+  campaignId?: string;
   mine?: boolean;
   showCustomer?: boolean;
   reloadKey?: unknown;
@@ -32,6 +34,7 @@ export function InteractionsTable({
       const qs = new URLSearchParams({ limit: '25' });
       if (customerId) qs.set('customerId', customerId);
       if (caseId) qs.set('caseId', caseId);
+      if (campaignId) qs.set('campaignId', campaignId);
       if (mine) qs.set('mine', '1');
       if (from) qs.set('cursor', from);
       setLoading(true);
@@ -43,7 +46,7 @@ export function InteractionsTable({
         .catch((e) => message.error(describeError(e)))
         .finally(() => setLoading(false));
     },
-    [customerId, caseId, mine, message],
+    [customerId, caseId, campaignId, mine, message],
   );
 
   useEffect(() => load(null), [load, reloadKey]);
@@ -60,14 +63,27 @@ export function InteractionsTable({
         columns={[
           { title: 'Thời gian', dataIndex: 'startedAt', width: 165, render: formatDateTime },
           {
+            title: 'Kênh',
+            dataIndex: 'channel',
+            width: 80,
+            render: (ch: InteractionDto['channel']) => <Tag color={CHANNEL_TAG[ch].color}>{CHANNEL_TAG[ch].label}</Tag>,
+          },
+          {
             title: 'Loại',
             key: 'dir',
-            width: 120,
+            width: 130,
             render: (_: unknown, r) => (
               <>
-                {DIRECTION_LABEL[r.direction]}
+                {directionLabel(r.channel, r.direction)}
+                {r.campaignId && (
+                  <Tooltip title="Cuộc gọi chiến dịch">
+                    <Tag color="orange" style={{ marginLeft: 4 }}>
+                      CD
+                    </Tag>
+                  </Tooltip>
+                )}
                 {r.simulated && (
-                  <Tooltip title="Cuộc gọi giả lập">
+                  <Tooltip title="Liên hệ giả lập">
                     <Tag color="purple" style={{ marginLeft: 4 }}>
                       SIM
                     </Tag>
@@ -76,7 +92,22 @@ export function InteractionsTable({
               </>
             ),
           },
-          { title: 'Số', dataIndex: 'customerEndpoint', width: 130, render: (v: string | null) => formatPhone(v) || '—' },
+          {
+            title: 'Số / địa chỉ',
+            key: 'endpoint',
+            width: 170,
+            render: (_: unknown, r) => {
+              const v = r.customerEndpoint;
+              const text = v ? (v.startsWith('+') ? formatPhone(v) : v) : '—';
+              return r.summary ? (
+                <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{r.summary}</span>}>
+                  <span style={{ borderBottom: '1px dotted' }}>{text === '—' ? 'Nội dung' : text}</span>
+                </Tooltip>
+              ) : (
+                text
+              );
+            },
+          },
           ...(showCustomer
             ? [
                 {
@@ -92,9 +123,12 @@ export function InteractionsTable({
           { title: 'Thời lượng', dataIndex: 'durationSec', width: 90, render: formatDuration },
           {
             title: 'Trạng thái',
-            dataIndex: 'state',
+            key: 'state',
             width: 120,
-            render: (s: InteractionDto['state']) => <Tag color={STATE_TAG[s].color}>{STATE_TAG[s].label}</Tag>,
+            render: (_: unknown, r) => {
+              const t = stateTag(r.channel, r.state);
+              return <Tag color={t.color}>{t.label}</Tag>;
+            },
           },
           {
             title: 'Kết quả',

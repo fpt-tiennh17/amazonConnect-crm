@@ -16,11 +16,15 @@ export function CustomerFormPage() {
   const [form] = Form.useForm<CustomerInput>();
   const [loading, setLoading] = useState(!!id);
   const [saving, setSaving] = useState(false);
-  const fromCall = !id && !!params.get('phone');
+  const fromCall = !id && (!!params.get('phone') || !!params.get('email'));
 
   useEffect(() => {
     if (!id) {
-      form.setFieldsValue({ kind: 'individual', phones: [{ phone: params.get('phone') ?? '', label: 'Di động' }] });
+      form.setFieldsValue({
+        kind: 'individual',
+        email: params.get('email') ?? undefined,
+        phones: [{ phone: params.get('phone') ?? '', label: 'Di động' }],
+      });
       return;
     }
     api<CustomerDto>(`/customers/${id}`)

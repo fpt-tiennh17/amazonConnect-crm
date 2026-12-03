@@ -9,7 +9,8 @@ export interface CcpContactInfo {
   initialContactId: string | null;
   channel: Channel;
   direction: Direction;
-  phone: string | null;
+  /** Phone number (voice, SMS) or e-mail address of the customer. */
+  endpoint: string | null;
   queueName: string | null;
   attributes: Record<string, string>;
 }
@@ -52,12 +53,16 @@ function describe(contact: connect.Contact): CcpContactInfo {
     if (v && typeof v.value === 'string') attributes[k] = v.value;
   }
   const type = String(contact.getType());
+  const ep = customerConn?.getEndpoint() as { phoneNumber?: string; emailAddress?: string } | undefined;
+  const subtype = (contact as unknown as { getContactSubtype?: () => string }).getContactSubtype?.() ?? '';
+  let channel: Channel = CHANNELS[type] ?? 'VOICE';
+  if (channel === 'CHAT' && subtype === 'connect:SMS') channel = 'SMS';
   return {
     contactId: contact.getContactId(),
     initialContactId: contact.getInitialContactId?.() ?? null,
-    channel: CHANNELS[type] ?? 'VOICE',
+    channel,
     direction: type === 'queue_callback' ? 'CALLBACK' : contact.isInbound() ? 'INBOUND' : 'OUTBOUND',
-    phone: customerConn?.getEndpoint()?.phoneNumber ?? null,
+    endpoint: ep?.phoneNumber || ep?.emailAddress || attributes.email || attributes.customerPhone || null,
     queueName: contact.getQueue()?.name ?? null,
     attributes,
   };

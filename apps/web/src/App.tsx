@@ -6,6 +6,8 @@ import {
   ProfileOutlined,
   HomeOutlined,
   LogoutOutlined,
+  NotificationOutlined,
+  PhoneOutlined,
   TagsOutlined,
   TeamOutlined,
   UserOutlined,
@@ -18,6 +20,10 @@ import { api, setActiveTenant } from './api';
 import { logout } from './auth';
 import { MeContext } from './me';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { CampaignDetailPage } from './pages/CampaignDetailPage';
+import { CampaignFormPage } from './pages/CampaignFormPage';
+import { CampaignsPage } from './pages/CampaignsPage';
+import { CampaignWorkPage } from './pages/CampaignWorkPage';
 import { CaseDetailPage } from './pages/CaseDetailPage';
 import { CaseFormPage } from './pages/CaseFormPage';
 import { CasesPage } from './pages/CasesPage';
@@ -27,6 +33,7 @@ import { CustomerFormPage } from './pages/CustomerFormPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DispositionsPage } from './pages/DispositionsPage';
+import { DncPage } from './pages/DncPage';
 import { HomePage } from './pages/HomePage';
 import { InteractionsPage } from './pages/InteractionsPage';
 import { SlaPoliciesPage } from './pages/SlaPoliciesPage';
@@ -80,7 +87,9 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
     can(Permission.DashboardView) && { key: '/dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
     can(Permission.CaseRead) && { key: '/cases', icon: <ProfileOutlined />, label: 'Case' },
     can(Permission.CustomerRead) && { key: '/customers', icon: <TeamOutlined />, label: 'Khách hàng' },
-    can(Permission.InteractionRead) && { key: '/interactions', icon: <HistoryOutlined />, label: 'Lịch sử cuộc gọi' },
+    can(Permission.InteractionRead) && { key: '/interactions', icon: <HistoryOutlined />, label: 'Lịch sử tương tác' },
+    can(Permission.CampaignWork) && { key: '/campaigns/work', icon: <PhoneOutlined />, label: 'Gọi chiến dịch' },
+    can(Permission.CampaignManage) && { key: '/campaigns', icon: <NotificationOutlined />, label: 'Chiến dịch' },
     can(Permission.DispositionManage) && { key: '/admin/dispositions', icon: <TagsOutlined />, label: 'Kết quả cuộc gọi' },
     can(Permission.ConnectInstanceRead) && {
       key: '/admin/connect-instances',
@@ -90,9 +99,12 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
     can(Permission.AuditRead) && { key: '/admin/audit-logs', icon: <AuditOutlined />, label: 'Nhật ký kiểm toán' },
   ].filter(Boolean) as { key: string; icon: ReactNode; label: string }[];
 
+  // Longest matching key wins (/campaigns/work vs /campaigns).
   const selected = items
     .map((i) => i.key)
-    .filter((k) => (k === '/' ? location.pathname === '/' : location.pathname.startsWith(k)));
+    .filter((k) => (k === '/' ? location.pathname === '/' : location.pathname.startsWith(k)))
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 1);
 
   const switchTenant = (slug: string) => {
     setActiveTenant(slug);
@@ -154,6 +166,16 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
                 <Route path="/cases" element={<CasesPage />} />
                 {can(Permission.CaseManage) && <Route path="/cases/new" element={<CaseFormPage />} />}
                 <Route path="/cases/:id" element={<CaseDetailPage />} />
+              </>
+            )}
+            {can(Permission.CampaignWork) && <Route path="/campaigns/work" element={<CampaignWorkPage />} />}
+            {can(Permission.CampaignManage) && (
+              <>
+                <Route path="/campaigns" element={<CampaignsPage />} />
+                <Route path="/campaigns/new" element={<CampaignFormPage />} />
+                <Route path="/campaigns/dnc" element={<DncPage />} />
+                <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
+                <Route path="/campaigns/:id/edit" element={<CampaignFormPage />} />
               </>
             )}
             {can(Permission.CaseSupervise) && <Route path="/admin/sla" element={<SlaPoliciesPage />} />}

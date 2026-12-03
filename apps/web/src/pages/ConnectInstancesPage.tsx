@@ -142,6 +142,23 @@ export function ConnectInstancesPage({ canManage }: { canManage: boolean }) {
           >
             <Input placeholder="https://crm.example.com/auth/realms/crm/protocol/saml/clients/amazon-connect" />
           </Form.Item>
+          <Form.Item
+            name="taskFlowId"
+            label="Contact flow cho Task"
+            extra="Flow định tuyến Task tạo từ CRM (StartTaskContact). Để trống thì không tạo Task được."
+          >
+            <Input placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+          </Form.Item>
+          <Form.Item
+            name="smsOriginationIdentity"
+            label="Số / Sender ID gửi SMS"
+            extra="AWS End User Messaging: số E.164, brandname hoặc ARN. Để trống thì không gửi SMS được."
+          >
+            <Input placeholder="+8428xxxxxxx hoặc BRANDNAME" />
+          </Form.Item>
+          <Form.Item name="smsConfigurationSet" label="SMS configuration set (tùy chọn)">
+            <Input />
+          </Form.Item>
         </Form>
       </Modal>
     </Card>

@@ -38,6 +38,9 @@ export const connectInstanceInput = z.object({
   recordingBucket: optionalText(BUCKET_RE, 'Must be an S3 bucket name'),
   /** IdP-initiated SAML URL (Keycloak) that signs the agent into the CCP. */
   ssoLoginUrl: optionalText(/^https:\/\/[^\s]+$/, 'Must be an https URL'),
+  taskFlowId: optionalText(/^[0-9a-f-]{36}$/, 'Must be a contact flow id (UUID)'),
+  smsOriginationIdentity: optionalText(/^(\+[1-9]\d{6,14}|[A-Za-z0-9]{1,11}|arn:aws:sms-voice:[a-z0-9-]+:\d{12}:[a-z-]+\/[A-Za-z0-9_-]+)$/, 'Must be an E.164 number, a sender ID or an End User Messaging ARN'),
+  smsConfigurationSet: optionalText(/^[A-Za-z0-9_-]{1,64}$/, 'Must be a configuration set name'),
 });
 
 export type ConnectInstanceInputParsed = z.infer<typeof connectInstanceInput>;

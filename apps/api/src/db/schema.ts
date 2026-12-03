@@ -48,6 +48,9 @@ export const connectInstances = pgTable(
     agentEventStreamArn: text('agent_event_stream_arn'),
     recordingBucket: text('recording_bucket'),
     ssoLoginUrl: text('sso_login_url'),
+    taskFlowId: text('task_flow_id'),
+    smsOriginationIdentity: text('sms_origination_identity'),
+    smsConfigurationSet: text('sms_configuration_set'),
     metricsCollectedAt: timestamp('metrics_collected_at', { withTimezone: true }),
     metricsError: text('metrics_error'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -130,6 +133,7 @@ export const interactions = pgTable('interactions', {
   ctrReceivedAt: timestamp('ctr_received_at', { withTimezone: true }),
   simulated: boolean('simulated').notNull().default(false),
   attributes: jsonb('attributes').$type<Record<string, string>>().notNull().default({}),
+  summary: text('summary'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

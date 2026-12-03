@@ -41,10 +41,13 @@ services:
       OIDC_ISSUER: ${CRM_PUBLIC_URL:?set CRM_PUBLIC_URL}/auth/realms/crm
       OIDC_JWKS_URL: http://keycloak:8080/auth/realms/crm/protocol/openid-connect/certs
       OIDC_ALLOWED_CLIENTS: crm-web
+      # Links in Amazon Connect Tasks point back here.
+      CRM_PUBLIC_URL: ${CRM_PUBLIC_URL}
       CRM_BOOTSTRAP_TENANT_SLUG: ${CRM_BOOTSTRAP_TENANT_SLUG:-demo}
       CRM_BOOTSTRAP_TENANT_NAME: ${CRM_BOOTSTRAP_TENANT_NAME:-Demo}
       CRM_ENABLE_CCP_SIMULATOR: ${CRM_ENABLE_CCP_SIMULATOR:-false}
       # Call recordings are streamed from S3 (s3:GetObject, plus kms:Decrypt if the bucket uses KMS).
+      # Tasks: connect:StartTaskContact. SMS: sms-voice:SendTextMessage (AWS End User Messaging).
       CRM_RECORDING_TICKET_SECRET: ${CRM_RECORDING_TICKET_SECRET:-}
       AWS_REGION: ${AWS_REGION:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
@@ -66,6 +69,12 @@ services:
       CTR_CONSUMER_ENABLED: ${CTR_CONSUMER_ENABLED:-true}
       QUEUE_METRICS_ENABLED: ${QUEUE_METRICS_ENABLED:-true}
       QUEUE_METRICS_INTERVAL_MS: ${QUEUE_METRICS_INTERVAL_MS:-15000}
+      # Progressive dialer: connect:StartOutboundVoiceContact, connect:DescribeContact, connect:GetCurrentMetricData.
+      DIALER_ENABLED: ${DIALER_ENABLED:-true}
+      DIALER_INTERVAL_MS: ${DIALER_INTERVAL_MS:-2000}
+      # Simulator (no Connect instance): the dialer offers calls to agents whose CRM softphone is Available.
+      CRM_ENABLE_CCP_SIMULATOR: ${CRM_ENABLE_CCP_SIMULATOR:-false}
+      DIALER_SIM_NO_ANSWER_RATE: ${DIALER_SIM_NO_ANSWER_RATE:-0.3}
       # AWS credentials for Kinesis (CTR) and Connect queue metrics. Prefer an instance role / IAM Roles Anywhere;
       # otherwise set these in .env for a least-privilege IAM user.
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}

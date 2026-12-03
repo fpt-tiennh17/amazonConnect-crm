@@ -19,6 +19,7 @@ export const contactEventInput = z.object({
   connectInstanceId: z.string().uuid().nullish(),
   occurredAt: z.string().datetime({ offset: true }).optional(),
   simulated: z.boolean().default(false),
+  campaignAttemptId: z.string().uuid().nullish(),
 });
 export type ContactEventParsed = z.infer<typeof contactEventInput>;
 
@@ -30,6 +31,12 @@ export const dispositionSubmit = z.object({
     .max(4000)
     .nullish()
     .transform((v) => v || null),
+  /** Campaign calls: when to call the customer again (retry dispositions only). */
+  callbackAt: z
+    .string()
+    .datetime({ offset: true })
+    .nullish()
+    .transform((v) => (v ? new Date(v) : null)),
 });
 export type DispositionSubmitParsed = z.infer<typeof dispositionSubmit>;
 
@@ -38,6 +45,8 @@ export const linkCustomerInput = z.object({ customerId: z.string().uuid() });
 export const interactionListQuery = z.object({
   customerId: z.string().uuid().optional(),
   caseId: z.string().uuid().optional(),
+  campaignId: z.string().uuid().optional(),
+  channel: z.enum(CHANNELS).optional(),
   mine: z
     .enum(['1', '0', 'true', 'false'])
     .optional()

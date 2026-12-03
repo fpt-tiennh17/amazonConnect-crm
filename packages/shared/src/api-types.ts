@@ -27,6 +27,11 @@ export interface ConnectInstanceDto {
   agentEventStreamArn: string | null;
   recordingBucket: string | null;
   ssoLoginUrl: string | null;
+  /** Contact flow for Tasks created from the CRM (StartTaskContact). */
+  taskFlowId: string | null;
+  /** AWS End User Messaging origination identity (phone number, sender ID or ARN). */
+  smsOriginationIdentity: string | null;
+  smsConfigurationSet: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -1,4 +1,14 @@
-import type { CasePriority, CaseSource, CaseStatus, Direction, InteractionState } from '@crm/shared';
+import type {
+  AttemptResult,
+  CampaignContactStatus,
+  CampaignStatus,
+  CasePriority,
+  CaseSource,
+  CaseStatus,
+  Channel,
+  Direction,
+  InteractionState,
+} from '@crm/shared';
 
 export function formatDuration(sec: number | null | undefined): string {
   if (sec == null) return '—';
@@ -62,4 +72,61 @@ export function formatSpan(ms: number): string {
 
 export function formatMinutes(min: number): string {
   return formatSpan(min * 60_000);
+}
+
+export const CHANNEL_TAG: Record<Channel, { color: string; label: string }> = {
+  VOICE: { color: 'blue', label: 'Thoại' },
+  CHAT: { color: 'cyan', label: 'Chat' },
+  SMS: { color: 'geekblue', label: 'SMS' },
+  TASK: { color: 'purple', label: 'Task' },
+  EMAIL: { color: 'magenta', label: 'Email' },
+};
+
+export const CAMPAIGN_STATUS_TAG: Record<CampaignStatus, { color: string; label: string }> = {
+  draft: { color: 'default', label: 'Nháp' },
+  running: { color: 'green', label: 'Đang chạy' },
+  paused: { color: 'orange', label: 'Tạm dừng' },
+  completed: { color: 'blue', label: 'Đã kết thúc' },
+};
+
+export const CONTACT_STATUS_TAG: Record<CampaignContactStatus, { color: string; label: string }> = {
+  pending: { color: 'default', label: 'Chờ gọi' },
+  reserved: { color: 'gold', label: 'Agent đang giữ' },
+  dialing: { color: 'processing', label: 'Đang gọi' },
+  done: { color: 'green', label: 'Hoàn tất' },
+  exhausted: { color: 'orange', label: 'Hết lượt gọi' },
+  dnc: { color: 'red', label: 'Không gọi (DNC)' },
+  cancelled: { color: 'default', label: 'Đã hủy' },
+};
+
+export const ATTEMPT_RESULT_LABEL: Record<AttemptResult, string> = {
+  dialing: 'Đang quay số',
+  offered: 'Đang chờ agent',
+  connected: 'Gặp agent',
+  no_answer: 'Không nghe máy',
+  busy: 'Máy bận',
+  failed: 'Lỗi cuộc gọi',
+  abandoned: 'Khách gác máy khi chờ',
+  unknown: 'Không rõ',
+};
+
+/** Direction in words that fit the channel (a message is sent, not called). */
+export function directionLabel(channel: Channel, direction: Direction): string {
+  if (direction === 'API') return 'Tạo từ CRM';
+  if (channel === 'VOICE') return DIRECTION_LABEL[direction];
+  if (direction === 'INBOUND') return 'Khách gửi đến';
+  if (direction === 'OUTBOUND') return 'Gửi đi';
+  return DIRECTION_LABEL[direction];
+}
+
+/** State in words that fit the channel. */
+export function stateTag(channel: Channel, state: InteractionState): { color: string; label: string } {
+  if (channel === 'VOICE') return STATE_TAG[state];
+  const labels: Record<InteractionState, string> = {
+    incoming: 'Chờ nhận',
+    connected: 'Đang xử lý',
+    ended: 'Đã xong',
+    missed: 'Không ai nhận',
+  };
+  return { color: STATE_TAG[state].color, label: labels[state] };
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { CallButton } from '../components/CallButton';
+import { CreateTaskButton, SendSmsButton } from '../components/ChannelActions';
 import { CasesTable } from '../components/CasesTable';
 import { InteractionsTable } from '../components/InteractionsTable';
 import { formatDateTime } from '../format';
@@ -19,6 +20,7 @@ export function Customer360Page({ canManage }: { canManage: boolean }) {
   const can = useCan();
   const [c, setC] = useState<CustomerDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(0);
 
   // Reload the timeline when the live call on this customer changes state or is disposed.
   const liveKey =
@@ -44,7 +46,7 @@ export function Customer360Page({ canManage }: { canManage: boolean }) {
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       {onCall && (
-        <Alert type="success" showIcon message="Khách hàng đang trong cuộc gọi với bạn" />
+        <Alert type="success" showIcon message="Bạn đang trao đổi với khách hàng này" />
       )}
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={16}>
@@ -59,11 +61,15 @@ export function Customer360Page({ canManage }: { canManage: boolean }) {
               </Space>
             }
             extra={
-              canManage && (
-                <Button icon={<EditOutlined />} onClick={() => navigate(`/customers/${c.id}/edit`)}>
-                  Sửa
-                </Button>
-              )
+              <Space wrap>
+                <SendSmsButton phones={c.phones.map((p) => p.phone)} customerId={c.id} onSent={() => setSent((n) => n + 1)} />
+                <CreateTaskButton customerId={c.id} defaultName={`Xử lý yêu cầu của ${c.fullName}`} onCreated={() => setSent((n) => n + 1)} />
+                {canManage && (
+                  <Button icon={<EditOutlined />} onClick={() => navigate(`/customers/${c.id}/edit`)}>
+                    Sửa
+                  </Button>
+                )}
+              </Space>
             }
           >
             <Descriptions column={{ xs: 1, md: 2 }} size="small">
@@ -123,7 +129,7 @@ export function Customer360Page({ canManage }: { canManage: boolean }) {
         </Card>
       )}
       <Card title="Lịch sử tương tác">
-        <InteractionsTable customerId={c.id} showCustomer={false} reloadKey={liveKey} />
+        <InteractionsTable customerId={c.id} showCustomer={false} reloadKey={`${liveKey}-${sent}`} />
       </Card>
     </Space>
   );
