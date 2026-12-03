@@ -6,12 +6,14 @@ WORKDIR /repo
 
 FROM base AS build
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
+COPY packages/shared/package.json packages/shared/
 COPY apps/worker/package.json apps/worker/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --filter "@crm/worker..."
 COPY tsconfig.base.json ./
+COPY packages/shared packages/shared
 COPY apps/worker apps/worker
-RUN pnpm --filter @crm/worker build
+RUN pnpm --filter @crm/shared build && pnpm --filter @crm/worker build
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm --filter @crm/worker deploy --prod --legacy /out
 

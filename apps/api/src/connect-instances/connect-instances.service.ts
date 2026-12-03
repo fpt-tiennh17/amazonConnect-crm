@@ -18,6 +18,7 @@ function toDto(r: Row): ConnectInstanceDto {
     ctrStreamArn: r.ctrStreamArn,
     agentEventStreamArn: r.agentEventStreamArn,
     recordingBucket: r.recordingBucket,
+    ssoLoginUrl: r.ssoLoginUrl,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
   };

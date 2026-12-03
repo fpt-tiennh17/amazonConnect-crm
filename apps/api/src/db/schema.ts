@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Query-side mirror of migrations/*.sql.
@@ -11,6 +11,7 @@ export const tenants = pgTable('tenants', {
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
   status: text('status').notNull().default('active'),
+  defaultCountry: text('default_country').notNull().default('VN'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -45,11 +46,90 @@ export const connectInstances = pgTable(
     ctrStreamArn: text('ctr_stream_arn'),
     agentEventStreamArn: text('agent_event_stream_arn'),
     recordingBucket: text('recording_bucket'),
+    ssoLoginUrl: text('sso_login_url'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('connect_instances_tenant_arn_uq').on(t.tenantId, t.instanceArn)],
 );
+
+export const customers = pgTable('customers', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  kind: text('kind').notNull().default('individual'),
+  fullName: text('full_name').notNull(),
+  email: text('email'),
+  segment: text('segment'),
+  externalRef: text('external_ref'),
+  notes: text('notes'),
+  attributes: jsonb('attributes').$type<Record<string, unknown>>().notNull().default({}),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const customerPhones = pgTable('customer_phones', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  customerId: uuid('customer_id')
+    .notNull()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  phoneE164: text('phone_e164').notNull(),
+  label: text('label'),
+  isPrimary: boolean('is_primary').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const dispositions = pgTable('dispositions', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  parentId: uuid('parent_id'),
+  code: text('code').notNull(),
+  label: text('label').notNull(),
+  requiresNote: boolean('requires_note').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const interactions = pgTable('interactions', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  connectInstanceId: uuid('connect_instance_id'),
+  contactId: text('contact_id').notNull(),
+  initialContactId: text('initial_contact_id'),
+  previousContactId: text('previous_contact_id'),
+  channel: text('channel').notNull().default('VOICE'),
+  direction: text('direction').notNull(),
+  customerId: uuid('customer_id'),
+  customerEndpoint: text('customer_endpoint'),
+  queueName: text('queue_name'),
+  agentUserId: uuid('agent_user_id'),
+  agentLogin: text('agent_login'),
+  state: text('state').notNull().default('incoming'),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  connectedAt: timestamp('connected_at', { withTimezone: true }),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  durationSec: integer('duration_sec'),
+  dispositionId: uuid('disposition_id'),
+  dispositionNote: text('disposition_note'),
+  disposedAt: timestamp('disposed_at', { withTimezone: true }),
+  disposedBy: uuid('disposed_by'),
+  recordingLocation: text('recording_location'),
+  ctrReceivedAt: timestamp('ctr_received_at', { withTimezone: true }),
+  simulated: boolean('simulated').notNull().default(false),
+  attributes: jsonb('attributes').$type<Record<string, string>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const auditLogs = pgTable(
   'audit_logs',

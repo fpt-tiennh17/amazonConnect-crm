@@ -2,18 +2,9 @@ import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import type { ConnectInstanceDto, ConnectInstanceInput } from '@crm/shared';
 import { App, Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError } from '../api';
+import { api, describeError } from '../api';
 
 type FormValues = ConnectInstanceInput;
-
-function describeError(err: unknown): string {
-  if (err instanceof ApiError) {
-    const issues = (err.body as { issues?: { path: string; message: string }[] } | null)?.issues;
-    if (issues?.length) return issues.map((i) => `${i.path}: ${i.message}`).join('; ');
-    return err.message;
-  }
-  return (err as Error).message;
-}
 
 export function ConnectInstancesPage({ canManage }: { canManage: boolean }) {
   const { message } = App.useApp();
@@ -143,6 +134,13 @@ export function ConnectInstancesPage({ canManage }: { canManage: boolean }) {
           </Form.Item>
           <Form.Item name="recordingBucket" label="S3 bucket ghi âm">
             <Input placeholder="amazon-connect-recordings-..." />
+          </Form.Item>
+          <Form.Item
+            name="ssoLoginUrl"
+            label="SSO login URL (SAML IdP-initiated)"
+            extra="Để agent đăng nhập CCP bằng tài khoản CRM. Xem docs/SSO-AMAZON-CONNECT.md."
+          >
+            <Input placeholder="https://crm.example.com/auth/realms/crm/protocol/saml/clients/amazon-connect" />
           </Form.Item>
         </Form>
       </Modal>

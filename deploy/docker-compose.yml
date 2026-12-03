@@ -43,6 +43,7 @@ services:
       OIDC_ALLOWED_CLIENTS: crm-web
       CRM_BOOTSTRAP_TENANT_SLUG: ${CRM_BOOTSTRAP_TENANT_SLUG:-demo}
       CRM_BOOTSTRAP_TENANT_NAME: ${CRM_BOOTSTRAP_TENANT_NAME:-Demo}
+      CRM_ENABLE_CCP_SIMULATOR: ${CRM_ENABLE_CCP_SIMULATOR:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,8 +54,19 @@ services:
     environment:
       NODE_ENV: production
       REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://crm_app:${CRM_DB_PASSWORD}@postgres:5432/crm
+      CTR_CONSUMER_ENABLED: ${CTR_CONSUMER_ENABLED:-true}
+      # AWS credentials for Kinesis (CTR). Prefer an instance role / IAM Roles Anywhere;
+      # otherwise set these in .env for a least-privilege IAM user.
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
+        condition: service_healthy
+      api:
         condition: service_healthy
 
   keycloak:

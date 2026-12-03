@@ -1,4 +1,13 @@
-import { AuditOutlined, CloudServerOutlined, HomeOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  AuditOutlined,
+  CloudServerOutlined,
+  HistoryOutlined,
+  HomeOutlined,
+  LogoutOutlined,
+  TagsOutlined,
+  TeamOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { Permission, type MeResponse } from '@crm/shared';
 import { Alert, Avatar, Dropdown, Layout, Menu, Select, Space, Spin, Typography } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -7,15 +16,20 @@ import { api, setActiveTenant } from './api';
 import { logout } from './auth';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { ConnectInstancesPage } from './pages/ConnectInstancesPage';
+import { Customer360Page } from './pages/Customer360Page';
+import { CustomerFormPage } from './pages/CustomerFormPage';
+import { CustomersPage } from './pages/CustomersPage';
+import { DispositionsPage } from './pages/DispositionsPage';
 import { HomePage } from './pages/HomePage';
+import { InteractionsPage } from './pages/InteractionsPage';
+import { SoftphoneProvider } from './softphone/SoftphoneContext';
+import { SoftphoneDock } from './softphone/SoftphoneDock';
 
 const { Header, Sider, Content } = Layout;
 
 export function App() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const navigate = useNavigate();
-  const location = useLocation();
 
   useEffect(() => {
     api<MeResponse>('/me')
@@ -38,9 +52,24 @@ export function App() {
   }
   if (!me) return <Spin fullscreen tip="Đang tải..." />;
 
+  const softphone = me.permissions.includes(Permission.SoftphoneUse);
+  return (
+    <SoftphoneProvider enabled={softphone}>
+      <Shell me={me} softphone={softphone} />
+    </SoftphoneProvider>
+  );
+}
+
+function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const can = (p: Permission) => me.permissions.includes(p);
+
   const items = [
     { key: '/', icon: <HomeOutlined />, label: 'Tổng quan' },
+    can(Permission.CustomerRead) && { key: '/customers', icon: <TeamOutlined />, label: 'Khách hàng' },
+    can(Permission.InteractionRead) && { key: '/interactions', icon: <HistoryOutlined />, label: 'Lịch sử cuộc gọi' },
+    can(Permission.DispositionManage) && { key: '/admin/dispositions', icon: <TagsOutlined />, label: 'Kết quả cuộc gọi' },
     can(Permission.ConnectInstanceRead) && {
       key: '/admin/connect-instances',
       icon: <CloudServerOutlined />,
@@ -49,6 +78,10 @@ export function App() {
     can(Permission.AuditRead) && { key: '/admin/audit-logs', icon: <AuditOutlined />, label: 'Nhật ký kiểm toán' },
   ].filter(Boolean) as { key: string; icon: ReactNode; label: string }[];
 
+  const selected = items
+    .map((i) => i.key)
+    .filter((k) => (k === '/' ? location.pathname === '/' : location.pathname.startsWith(k)));
+
   const switchTenant = (slug: string) => {
     setActiveTenant(slug);
     window.location.assign('/');
@@ -56,14 +89,9 @@ export function App() {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider breakpoint="lg" collapsedWidth={64} theme="light" width={232}>
+      <Sider breakpoint="lg" collapsedWidth={64} theme="light" width={220}>
         <div style={{ padding: '16px 20px', fontWeight: 600, fontSize: 16 }}>amazonConnect CRM</div>
-        <Menu
-          mode="inline"
-          selectedKeys={[location.pathname]}
-          items={items}
-          onClick={({ key }) => navigate(key)}
-        />
+        <Menu mode="inline" selectedKeys={selected} items={items} onClick={({ key }) => navigate(key)} />
       </Sider>
       <Layout>
         <Header
@@ -99,6 +127,16 @@ export function App() {
         <Content style={{ padding: 24 }}>
           <Routes>
             <Route path="/" element={<HomePage me={me} />} />
+            {can(Permission.CustomerRead) && (
+              <>
+                <Route path="/customers" element={<CustomersPage canManage={can(Permission.CustomerManage)} />} />
+                {can(Permission.CustomerManage) && <Route path="/customers/new" element={<CustomerFormPage />} />}
+                {can(Permission.CustomerManage) && <Route path="/customers/:id/edit" element={<CustomerFormPage />} />}
+                <Route path="/customers/:id" element={<Customer360Page canManage={can(Permission.CustomerManage)} />} />
+              </>
+            )}
+            {can(Permission.InteractionRead) && <Route path="/interactions" element={<InteractionsPage />} />}
+            {can(Permission.DispositionManage) && <Route path="/admin/dispositions" element={<DispositionsPage />} />}
             {can(Permission.ConnectInstanceRead) && (
               <Route
                 path="/admin/connect-instances"
@@ -110,6 +148,11 @@ export function App() {
           </Routes>
         </Content>
       </Layout>
+      {softphone && (
+        <Sider theme="light" width={360} style={{ borderLeft: '1px solid #f0f0f0' }} aria-label="Softphone">
+          <SoftphoneDock />
+        </Sider>
+      )}
     </Layout>
   );
 }

@@ -1,6 +1,6 @@
 # amazonConnect-crm — Kiến trúc đề xuất
 
-> Trạng thái: **v0.2** (2026-11-30). Stack đã chốt, P0 đã dựng (xem mục 10).
+> Trạng thái: **v0.3** (2026-11-30). P0 (mục 10) và P1 – Agent Desktop (mục 11) đã dựng.
 > Định vị: CRM mã nguồn mở, thương mại hóa được, tập trung **Bán lẻ** và **Tài chính – Ngân hàng**, tích hợp sẵn **Amazon Connect**, triển khai trên **VPS / Private cloud**.
 
 ---
@@ -177,6 +177,27 @@ amazonConnect-crm/
 | Worker | `apps/worker/` | BullMQ + Redis, heartbeat, health endpoint |
 | Đóng gói | `apps/*/Dockerfile`, `deploy/docker-compose.yml`, `deploy/Caddyfile` | Image chạy non-root; chỉ Caddy mở cổng; admin console Keycloak giới hạn theo IP |
 | CI/CD | `.github/workflows/` | CI: build, typecheck, test, build Docker. Release: GHCR rồi deploy qua SSH hoặc self-hosted runner |
+
+## 11. P1 – Agent Desktop đã triển khai
+
+| Tính năng | Cách làm | Vị trí |
+|---|---|---|
+| **Embedded CCP** | Streams `initCCP` trong dock bên phải, `loginPopup` + `loginUrl` (SAML) | `apps/web/src/softphone/ccp.ts`, `SoftphoneDock.tsx` |
+| **SSO CCP** | Keycloak làm SAML IdP cho Amazon Connect | `docs/SSO-AMAZON-CONNECT.md` |
+| **Screen Pop** | `onConnecting` báo `POST /interactions/events`. Ưu tiên attribute `crmCustomerId` do Contact Flow gán, sau đó tra số E.164. Một kết quả thì mở Customer 360, không có thì mở form tạo mới, nhiều kết quả thì cho agent chọn | `interactions.service.ts` |
+| **Click-to-Call** | `agent.connect(Endpoint.byPhoneNumber)`. Nút gọi tự khóa khi đang có cuộc gọi | `components/CallButton.tsx` |
+| **Call History** | (1) Sự kiện từ CCP của agent; (2) **CTR từ Kinesis** do worker đọc, ghi đè dữ liệu thời gian, hàng chờ, ghi âm nhưng giữ khách hàng và disposition agent đã nhập | `apps/worker/src/ctr-consumer.ts` |
+| **Customer 360** | Hồ sơ, nhiều số điện thoại, mã CIF, phân khúc, timeline tương tác. Mỗi lần mở hồ sơ ghi audit `customer.view` | `pages/Customer360Page.tsx` |
+| **Call Disposition** | Danh mục theo tenant (8 mặc định), có loại bắt buộc ghi chú. Phải chọn kết quả mới được "Hoàn tất ACW" (`contact.clear()`) | `dispositions/`, `SoftphoneDock.tsx` |
+| **Giả lập cuộc gọi** | `CRM_ENABLE_CCP_SIMULATOR=true` để demo hoặc đào tạo khi chưa có instance. Contact `sim-…` được gắn cờ `simulated` | `SoftphoneContext.tsx` |
+
+Số điện thoại lưu chuẩn **E.164**, chuẩn hóa theo `tenants.default_country` (mặc định `VN`) bằng libphonenumber.
+
+**Hạn chế đã biết của P1:**
+- Chỉ dùng instance Amazon Connect **đầu tiên** của tenant cho softphone.
+- Agent vẫn có thể bấm "Clear contact" trong iframe CCP để thoát ACW mà không qua CRM. Muốn chặn hoàn toàn thì cần ẩn CCP (custom CCP) hoặc dùng ACW timeout trong routing profile.
+- Kiểm tra DNC và khung giờ gọi ra sẽ làm cùng Outbound Campaign (P3).
+- Luồng CCP thật, SSO SAML và đọc Kinesis **chưa được kiểm chứng với AWS thật**. Câu SQL upsert CTR và toàn bộ luồng agent đã kiểm tra qua simulator và dữ liệu CTR tổng hợp.
 
 **Hạn chế đã biết của P0:**
 - Ghi audit diễn ra sau khi request xong. Nếu ghi lỗi thì chỉ log ở mức error, không rollback thao tác. Hash-chain chống sửa ở mức file sẽ bổ sung ở P2.

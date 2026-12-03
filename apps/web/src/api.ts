@@ -21,6 +21,16 @@ export class ApiError extends Error {
   }
 }
 
+/** User-facing message for an API error, including validation issues. */
+export function describeError(err: unknown): string {
+  if (err instanceof ApiError) {
+    const issues = (err.body as { issues?: { path: string; message: string }[] } | null)?.issues;
+    if (issues?.length) return issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; ');
+    return err.message;
+  }
+  return (err as Error).message;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('authorization', `Bearer ${await getAccessToken()}`);

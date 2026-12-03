@@ -67,7 +67,7 @@ export class AuthGuard implements CanActivate {
       email,
       displayName,
       roles,
-      tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name },
+      tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name, defaultCountry: tenant.defaultCountry },
       tenants: memberOf,
     });
 

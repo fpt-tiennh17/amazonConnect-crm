@@ -36,6 +36,8 @@ export const connectInstanceInput = z.object({
   ctrStreamArn: optionalText(KINESIS_ARN_RE, 'Must be a Kinesis Data Stream ARN'),
   agentEventStreamArn: optionalText(KINESIS_ARN_RE, 'Must be a Kinesis Data Stream ARN'),
   recordingBucket: optionalText(BUCKET_RE, 'Must be an S3 bucket name'),
+  /** IdP-initiated SAML URL (Keycloak) that signs the agent into the CCP. */
+  ssoLoginUrl: optionalText(/^https:\/\/[^\s]+$/, 'Must be an https URL'),
 });
 
 export type ConnectInstanceInputParsed = z.infer<typeof connectInstanceInput>;
