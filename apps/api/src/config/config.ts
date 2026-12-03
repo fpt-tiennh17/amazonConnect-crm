@@ -35,6 +35,14 @@ const schema = z.object({
   CRM_S3_FORCE_PATH_STYLE: bool.default(false),
   /** Base URL of the CRM for links sent to Amazon Connect (Task references). Defaults to the OIDC issuer's origin. */
   CRM_PUBLIC_URL: blankAsUnset(z.string().url()),
+  /**
+   * Keycloak Admin API (user and tenant management from the CRM). Internal base URL incl.
+   * the relative path, e.g. http://keycloak:8080/auth. Disabled when the secret is unset.
+   */
+  KEYCLOAK_ADMIN_URL: blankAsUnset(z.string().url()),
+  KEYCLOAK_REALM: z.string().default('crm'),
+  KEYCLOAK_ADMIN_CLIENT_ID: z.string().default('crm-admin'),
+  CRM_KEYCLOAK_ADMIN_SECRET: blankAsUnset(z.string().min(16)),
   CRM_BOOTSTRAP_TENANT_SLUG: z.string().optional(),
   CRM_BOOTSTRAP_TENANT_NAME: z.string().optional(),
 });

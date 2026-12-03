@@ -40,6 +40,10 @@ export const Permission = {
   CampaignWork: 'campaign:work',
   /** Send SMS and create Amazon Connect Tasks from the CRM. */
   ChannelSend: 'channel:send',
+  /** Create users of the tenant, change their roles, disable them, reset passwords. */
+  UserManage: 'user:manage',
+  /** System health: worker components, backups, database. */
+  SystemView: 'system:view',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -65,6 +69,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     P.DashboardView,
     P.CampaignManage,
     P.ChannelSend,
+    P.UserManage,
+    P.SystemView,
   ],
   supervisor: [
     P.TenantRead,

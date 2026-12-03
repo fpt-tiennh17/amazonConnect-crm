@@ -89,9 +89,9 @@ export class DashboardService {
         tx,
         sql`select
               count(*) filter (where assignee_user_id is null) as unassigned,
-              count(*) filter (where resolution_due_at < now()
+              count(*) filter (where (sla_paused_at is null and resolution_due_at < now())
                                   or (first_responded_at is null and first_response_due_at < now())) as breached,
-              count(*) filter (where resolution_due_at >= now()
+              count(*) filter (where sla_paused_at is null and resolution_due_at >= now()
                                   and (first_responded_at is not null or first_response_due_at >= now())
                                   and resolution_due_at - now()
                                       <= least(interval '1 hour', (resolution_due_at - created_at) * 0.2)) as at_risk

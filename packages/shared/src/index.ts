@@ -5,3 +5,4 @@ export * from './phone';
 export * from './agent-desktop';
 export * from './service';
 export * from './outbound';
+export * from './ops';

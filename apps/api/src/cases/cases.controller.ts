@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { Permission, type SlaPolicy } from '@crm/shared';
+import { Permission, type SlaPolicy, type SlaSettings } from '@crm/shared';
 import { z } from 'zod';
 import { Audit, RequirePermissions } from '../auth/decorators';
 import { ZodPipe } from '../common/zod-body.pipe';
@@ -10,6 +10,7 @@ import {
   caseListQuery,
   caseUpdateInput,
   slaPoliciesInput,
+  slaSettingsInput,
   type CaseCreateParsed,
   type CaseListParsed,
   type CaseUpdateParsed,
@@ -43,6 +44,19 @@ export class CasesController {
   @Audit('case.sla_policies.update', 'tenant')
   setSlaPolicies(@Body(new ZodPipe(slaPoliciesInput)) body: SlaPolicy[]) {
     return this.cases.setSlaPolicies(body);
+  }
+
+  @Get('sla-settings')
+  @RequirePermissions(Permission.CaseRead)
+  slaSettings() {
+    return this.cases.slaSettings();
+  }
+
+  @Put('sla-settings')
+  @RequirePermissions(Permission.CaseSupervise)
+  @Audit('case.sla_settings.update', 'tenant')
+  setSlaSettings(@Body(new ZodPipe(slaSettingsInput)) body: SlaSettings) {
+    return this.cases.setSlaSettings(body);
   }
 
   @Get(':id')

@@ -33,14 +33,22 @@ Mở `https://crm.<domain>` rồi đăng nhập bằng `admin` và `CRM_BOOTSTRA
 
 > Realm Keycloak chỉ được import **một lần** khi database còn trống. Sau đó mọi thay đổi người dùng, vai trò hay client đều làm trong admin console tại `https://crm.<domain>/auth/admin`. Console này chỉ truy cập được từ các dải IP trong `ADMIN_ALLOWED_CIDRS`.
 
-## 3. Thêm người dùng vào tenant
+## 3. Người dùng và tenant
 
-Vào Keycloak admin console, chọn realm **crm**, mục **Users**, rồi:
-1. Tạo user, đặt mật khẩu tạm.
-2. **Groups**: thêm vào `/tenants/<slug>`.
-3. **Role mapping**: gán `agent`, `supervisor`, `qa` hoặc `tenant_admin`.
+Từ P4, quản lý ngay trong CRM:
+- **Người dùng** (menu *Người dùng*, vai trò `tenant_admin`): tạo tài khoản, gán vai trò, khóa/mở khóa, đặt lại mật khẩu. Mật khẩu tạm hiện một lần; người dùng phải đổi khi đăng nhập.
+- **Tenant** (menu *Tenant*, vai trò `platform_admin`): tạo tenant kèm quản trị viên đầu tiên, tạm ngưng/kích hoạt.
 
-Tenant mới cần có bản ghi trong bảng `tenants` và group cùng tên trong Keycloak. API quản lý tenant sẽ có ở bản sau.
+CRM dùng service account `crm-admin` của Keycloak. Cần đặt `CRM_KEYCLOAK_ADMIN_SECRET` trong `deploy/.env` (sinh bằng `openssl rand -base64 32 | tr -d '/+='`).
+- **Cài mới:** client được tạo từ `realm-crm.json` ở lần khởi động đầu.
+- **Hệ thống cài trước P4:** sau khi thêm biến, chạy một lần:
+
+```bash
+docker compose up -d keycloak api
+docker compose exec keycloak sh /opt/keycloak/data/import/setup-admin-client.sh
+```
+
+Vẫn có thể làm thủ công trong Keycloak admin console (realm **crm** → Users → Groups `/tenants/<slug>` → Role mapping).
 
 ## 4. CI/CD (GitHub Actions)
 
@@ -63,11 +71,35 @@ CRM_IMAGE_TAG=<sha-cũ> docker compose up -d
 
 ## 5. Backup
 
+Container `backup` tự chạy `pg_dump` cho `crm` và `keycloak` mỗi ngày lúc `BACKUP_HOUR_UTC` (mặc định 19:00 UTC = 02:00 giờ Việt Nam) vào `BACKUP_DIR` (mặc định `deploy/backups/`), giữ `BACKUP_RETENTION_DAYS` ngày. Lần đầu khởi động sẽ sao lưu ngay. Kết quả hiện trên trang **Hệ thống**.
+
 ```bash
-docker compose exec -T postgres pg_dumpall -U postgres | gzip > backup-$(date +%F).sql.gz
+docker compose exec backup sh /scripts/backup.sh now      # sao lưu ngay
 ```
 
-Cần backup cả database `crm` và `keycloak` (lệnh trên đã gồm cả hai), cùng file `deploy/.env`.
+**Bắt buộc:** đồng bộ `BACKUP_DIR` ra ngoài VPS (rclone/rsync/S3) và cất `deploy/.env` ở nơi an toàn: bản sao lưu trên cùng ổ đĩa không bảo vệ được khi mất máy chủ.
+
+Khôi phục (xóa và tạo lại hai database từ một bản sao lưu):
+
+```bash
+docker compose stop api worker keycloak
+docker compose run --rm --entrypoint /bin/sh backup /scripts/restore.sh            # liệt kê các bản
+docker compose run --rm --entrypoint /bin/sh backup /scripts/restore.sh 20261201-190000
+docker compose start keycloak api worker
+```
+
+Nên diễn tập khôi phục định kỳ trên một máy khác.
+
+## 5a. Thông báo qua email
+
+Đặt `SMTP_URL` (ví dụ `smtp://user:pass@smtp.example.com:587`) và `SMTP_FROM` để worker gửi email cho thông báo (giao case, case sắp trễ/trễ SLA, chiến dịch tự dừng). Tenant admin bật/tắt email trên trang **Hệ thống**. Không có SMTP thì chỉ có thông báo trong app.
+
+## 5b. Kiểm tra trước khi đưa vào sử dụng
+
+1. Trang **Amazon Connect** → **Kiểm tra kết nối** cho từng instance: mọi mục phải *Đạt* (hoặc *Bỏ qua* với lý do hợp lý).
+2. Trang **Hệ thống**: mọi thành phần xanh, có bản sao lưu đầu tiên.
+3. Trang **Nhật ký kiểm toán** → **Kiểm tra toàn vẹn**: lưu mã đầu chuỗi ra ngoài định kỳ.
+4. Gọi thử vào/ra, tạo Task, gửi SMS tới số nội bộ (những mục kiểm tra tự động không làm được).
 
 ## 6. Chạy thử trên máy dev (WSL2 + Docker)
 

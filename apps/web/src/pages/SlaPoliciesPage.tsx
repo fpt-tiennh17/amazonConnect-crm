@@ -2,6 +2,7 @@ import type { SlaPolicy } from '@crm/shared';
 import { Alert, App, Button, Card, InputNumber, Space, Table, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { api, describeError } from '../api';
+import { SlaCalendarCard } from '../components/SlaCalendarCard';
 import { CASE_PRIORITY_TAG, formatMinutes } from '../format';
 
 /** SLA targets per priority. Edited in hours; stored in minutes. */
@@ -48,27 +49,30 @@ export function SlaPoliciesPage() {
   );
 
   return (
-    <Card title="SLA xử lý case" style={{ maxWidth: 860 }}>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 16 }}
-        message="Thời hạn tính theo giờ lịch (24/7), áp dụng cho case tạo mới hoặc đổi mức ưu tiên từ bây giờ."
-      />
-      <Table<SlaPolicy>
-        rowKey="priority"
-        loading={!rows}
-        dataSource={rows ?? []}
-        pagination={false}
-        columns={[
-          { title: 'Mức ưu tiên', dataIndex: 'priority', render: (p: SlaPolicy['priority']) => CASE_PRIORITY_TAG[p].label },
-          { title: 'Phản hồi đầu', key: 'first', render: (_: unknown, p) => hoursInput(p, 'firstResponseMinutes') },
-          { title: 'Giải quyết', key: 'resolve', render: (_: unknown, p) => hoursInput(p, 'resolutionMinutes') },
-        ]}
-      />
-      <Button type="primary" style={{ marginTop: 16 }} loading={saving} onClick={() => void save()}>
-        Lưu
-      </Button>
-    </Card>
+    <>
+      <Card title="SLA xử lý case" style={{ maxWidth: 860 }}>
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Thời hạn tính theo giờ lịch hoặc giờ làm việc (xem Lịch tính SLA bên dưới), áp dụng cho case tạo mới hoặc đổi mức ưu tiên từ bây giờ."
+        />
+        <Table<SlaPolicy>
+          rowKey="priority"
+          loading={!rows}
+          dataSource={rows ?? []}
+          pagination={false}
+          columns={[
+            { title: 'Mức ưu tiên', dataIndex: 'priority', render: (p: SlaPolicy['priority']) => CASE_PRIORITY_TAG[p].label },
+            { title: 'Phản hồi đầu', key: 'first', render: (_: unknown, p) => hoursInput(p, 'firstResponseMinutes') },
+            { title: 'Giải quyết', key: 'resolve', render: (_: unknown, p) => hoursInput(p, 'resolutionMinutes') },
+          ]}
+        />
+        <Button type="primary" style={{ marginTop: 16 }} loading={saving} onClick={() => void save()}>
+          Lưu
+        </Button>
+      </Card>
+      <SlaCalendarCard />
+    </>
   );
 }

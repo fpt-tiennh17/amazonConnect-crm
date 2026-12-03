@@ -30,7 +30,7 @@ export interface SlaPolicy {
   resolutionMinutes: number;
 }
 
-/** Calendar-time defaults (no business hours in P2). */
+/** Default targets, counted in calendar or business minutes per the tenant's SLA settings. */
 export const DEFAULT_SLA_POLICIES: readonly SlaPolicy[] = [
   { priority: 'urgent', firstResponseMinutes: 30, resolutionMinutes: 4 * 60 },
   { priority: 'high', firstResponseMinutes: 60, resolutionMinutes: 8 * 60 },
@@ -52,7 +52,7 @@ export function parseCaseNumber(raw: string): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
-export type SlaState = 'met' | 'breached' | 'at_risk' | 'on_track' | 'none';
+export type SlaState = 'met' | 'breached' | 'at_risk' | 'on_track' | 'paused' | 'none';
 
 /**
  * SLA state of one target. "at_risk" = less than 20% of the window (at most 1h) left.
@@ -63,10 +63,12 @@ export function slaState(
   doneAt: string | Date | null,
   startedAt: string | Date,
   now: Date = new Date(),
+  pausedAt: string | Date | null = null,
 ): SlaState {
   if (!dueAt) return 'none';
   const due = new Date(dueAt).getTime();
   if (doneAt) return new Date(doneAt).getTime() <= due ? 'met' : 'breached';
+  if (pausedAt) return 'paused';
   const t = now.getTime();
   if (t > due) return 'breached';
   const window = due - new Date(startedAt).getTime();
@@ -93,6 +95,8 @@ export interface CaseSummaryDto {
   firstRespondedAt: string | null;
   resolutionDueAt: string | null;
   resolvedAt: string | null;
+  /** Set while the resolution clock is stopped (case pending on the customer). */
+  slaPausedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

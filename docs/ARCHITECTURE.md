@@ -1,6 +1,6 @@
 # amazonConnect-crm — Kiến trúc đề xuất
 
-> Trạng thái: **v0.5** (2026-12-01). P0 (mục 10), P1 – Agent Desktop (mục 11), P2 – Case, Ghi âm, Dashboard (mục 12) và P3 – Outbound Campaign, Omnichannel (mục 13) đã dựng.
+> Trạng thái: **v0.6** (2026-12-01). P0 (mục 10), P1 – Agent Desktop (mục 11), P2 – Case, Ghi âm, Dashboard (mục 12), P3 – Outbound Campaign, Omnichannel (mục 13) và P4 – Sẵn sàng vận hành (mục 14) đã dựng.
 > Định vị: CRM mã nguồn mở, thương mại hóa được, tập trung **Bán lẻ** và **Tài chính – Ngân hàng**, tích hợp sẵn **Amazon Connect**, triển khai trên **VPS / Private cloud**.
 
 ---
@@ -144,6 +144,8 @@ amazonConnect-crm/
 | **P1 — Agent Desktop (MVP)** | SSO, Embedded CCP, Screen Pop, Click-to-Call, Call History, Customer 360, Disposition | Agent làm việc hằng ngày được |
 | **P2 — Vận hành** | Case Management, Recording Integration, Real-time Dashboard | Supervisor và QA dùng được |
 | **P3 — Mở rộng** | Outbound Campaign, Omnichannel (Chat, Task, Email, SMS, Zalo) | Sẵn sàng bán thương mại |
+| **P4 — Sẵn sàng vận hành** | Kiểm tra kết nối AWS, audit chống sửa, SLA giờ làm việc, thông báo, quản trị người dùng/tenant, sao lưu, giám sát | Đưa lên production |
+| **P5 — Nghiệp vụ** (dự kiến) | Báo cáo/phân tích, QA + Contact Lens, Zalo OA, quản lý đồng ý nhận quảng cáo, knowledge base | Mở rộng giá trị |
 
 ---
 
@@ -252,3 +254,33 @@ Số điện thoại lưu chuẩn **E.164**, chuẩn hóa theo `tenants.default_
 - Agent làm chiến dịch xem trước qua CCP: CCP không gắn được thuộc tính vào cuộc gọi do agent bấm, nên CRM ghép cuộc gọi với lượt gọi theo thứ tự (cuộc gọi ra kế tiếp của agent).
 - Chưa gửi email từ CRM (agent trả lời email trong CCP), chưa có Zalo OA / Facebook Messenger.
 - Dialer, SMS và Task mới kiểm chứng với chế độ giả lập; `StartOutboundVoiceContact`, `DescribeContact`, `StartTaskContact`, `SendTextMessage` chưa chạy với tài khoản AWS thật.
+
+## 14. P4 – Sẵn sàng vận hành đã triển khai
+
+| Tính năng | Cách làm | Vị trí |
+|---|---|---|
+| **Kiểm tra kết nối AWS** | Nút "Kiểm tra kết nối" trên mỗi instance (màn Amazon Connect). API gọi thử các lệnh chỉ đọc bằng chính credentials của máy chủ: `sts:GetCallerIdentity`, `connect:DescribeInstance`, `ListQueues`, `GetCurrentMetricData`, `kinesis:DescribeStreamSummary`, `s3:GetObject` (1 byte của một ghi âm có sẵn). Lỗi được dịch ra quyền IAM còn thiếu, credentials sai/hết hạn hoặc tài nguyên không tồn tại. Gọi ra, Task, SMS không thử tự động (sẽ phát sinh liên hệ/tin nhắn thật) | `connect-instances/connectivity.service.ts`, `components/ConnectivityCheck.tsx` |
+| **Audit log chống sửa** | Trigger `BEFORE INSERT` gán số thứ tự và băm SHA-256 (nội dung + băm bản ghi trước) theo chuỗi riêng của từng tenant; đầu chuỗi lưu ở `audit_chain_heads` (khóa dòng để nối tuần tự). `GET /audit-logs/verify` tính lại toàn chuỗi, báo bản ghi đầu tiên bị sửa, bị xóa hoặc sai liên kết, và trả mã đầu chuỗi để lưu ra ngoài (phát hiện việc cắt đuôi). Bản ghi cũ được nối chuỗi khi migrate | `migrations/0005`, `audit.service.ts` |
+| **SLA theo giờ làm việc** | Cấu hình theo tenant: 24/7 hoặc giờ làm việc (nhiều ca mỗi ngày, ngày lễ), theo múi giờ tenant. Tùy chọn **tạm dừng** hạn giải quyết khi case "Chờ phản hồi": thời gian chờ (tính theo cùng lịch) được cộng vào hạn khi case chạy lại. Case đang tạm dừng không tính là trễ trên dashboard và bộ lọc "quá hạn" | `addBusinessMinutes()` trong `packages/shared/src/ops.ts`, `cases.service.ts`, `components/SlaCalendarCard.tsx` |
+| **Thông báo** | Bảng `notifications` (RLS). API tạo thông báo khi giao case (trong cùng transaction). Worker mỗi phút đánh dấu và báo case **sắp trễ** (còn < 20% thời hạn, tối đa 1 giờ), **trễ hạn xử lý** (người xử lý + giám sát) và **trễ phản hồi đầu**, mỗi loại một lần cho mỗi case; đổi ưu tiên/chạy lại SLA thì đặt lại. Dialer tự dừng chiến dịch thì báo người tạo và giám sát. Chuông trên thanh trên cùng (polling 30 giây, dừng khi tab ẩn) | `notifications/`, `worker/src/sla-watcher.ts`, `components/NotificationBell.tsx` |
+| **Email** | Worker gửi email cho thông báo mới qua SMTP (`SMTP_URL`, nodemailer), kèm link về CRM. Không có SMTP, tenant tắt email hoặc người dùng không có địa chỉ thì đánh dấu `skipped` | `worker/src/mailer.ts` |
+| **Quản lý người dùng** | Tenant admin (`user:manage`) xem/tạo người dùng, sửa vai trò, khóa/mở khóa, đặt lại mật khẩu ngay trong CRM. CRM gọi Keycloak Admin API bằng service account `crm-admin` (client credentials). Người dùng của tenant = thành viên nhóm `/tenants/<slug>`. Mật khẩu tạm sinh theo chính sách realm, hiện một lần, bắt đổi khi đăng nhập. Khóa tài khoản thì đăng xuất mọi phiên | `admin/admin-users.service.ts`, `pages/UsersPage.tsx` |
+| **Quản lý tenant** | Platform admin (`tenant:manage`) tạo tenant (bản ghi CRM + nhóm Keycloak + quản trị viên đầu tiên + danh mục kết quả cuộc gọi và SLA mặc định, tất cả trong một transaction), sửa tên/múi giờ, tạm ngưng/kích hoạt | `admin/platform-tenants.service.ts`, `pages/TenantsPage.tsx` |
+| **Sao lưu** | Container `backup` chạy `pg_dump -Fc` hằng ngày cho `crm` và `keycloak` vào `BACKUP_DIR`, kèm `SHA256SUMS`, xóa bản cũ hơn `BACKUP_RETENTION_DAYS`. `restore.sh` kiểm checksum rồi khôi phục | `deploy/backup/` |
+| **Giám sát** | Worker ghi tình trạng từng thành phần (worker, dialer, CTR, số liệu hàng chờ, SLA, email) vào `system_components` mỗi 30 giây; container backup ghi kết quả mỗi lần chạy. Trang **Hệ thống** (`system:view`) hiện DB, migration, từng thành phần và cảnh báo khi một thành phần ngừng cập nhật. Log container xoay vòng (5 × 20 MB) | `admin/system.controller.ts`, `worker/src/components.ts`, `pages/SystemPage.tsx` |
+
+**Quyền mới:** `user:manage` và `system:view` cho `tenant_admin`; `tenant:manage` (đã có) chỉ `platform_admin`.
+
+**Keycloak:** client `crm-admin` (confidential, service account) với các vai trò `realm-management`: `manage-users`, `view-users`, `query-users`, `query-groups`, `view-realm`. Bản cài mới có sẵn từ `realm-crm.json`. Bản cài trước P4 chạy `deploy/keycloak/setup-admin-client.sh` một lần (xem DEPLOYMENT.md).
+
+**Quyền IAM thêm cho kiểm tra kết nối (API):** `connect:DescribeInstance`, `connect:ListQueues`, `connect:GetCurrentMetricData`, `kinesis:DescribeStreamSummary`. `sts:GetCallerIdentity` không cần quyền.
+
+**Hạn chế đã biết của P4:**
+- Vai trò Keycloak là vai trò cấp realm, dùng chung cho mọi tenant mà một tài khoản thuộc về. Trang Người dùng cảnh báo khi tài khoản thuộc nhiều tenant. Service account `crm-admin` có `manage-users` toàn realm; CRM tự giới hạn tenant admin trong nhóm của mình và không cho cấp `platform_admin`.
+- Hash-chain phát hiện sửa/xóa/chèn bản ghi, nhưng người có quyền superuser DB vẫn có thể tính lại toàn bộ chuỗi. Cần định kỳ lưu mã đầu chuỗi ra ngoài (email, biên bản, WORM S3) để đối chiếu; việc đẩy tự động chưa làm.
+- Sao lưu nằm cùng máy chủ. Cần đồng bộ `BACKUP_DIR` ra nơi khác (rclone/rsync/S3), chưa tích hợp sẵn. Chưa có sao lưu liên tục (WAL/PITR).
+- Đổi lịch SLA chỉ áp dụng cho case tạo mới, đổi ưu tiên hoặc chạy lại sau khi chờ khách; hạn của case cũ không tính lại.
+- Thông báo dùng polling 30 giây; chưa có WebSocket/SSE (dashboard cũng vậy). Chưa có tùy chọn tắt từng loại thông báo theo người dùng.
+- Kiểm tra kết nối chạy bằng credentials của API; nếu worker dùng credentials khác (không phải cấu hình mặc định) thì quyền của worker không được kiểm tra.
+- Vẫn chưa chạy với tài khoản AWS thật; toàn bộ P4 đã kiểm tra trên Docker local (Keycloak, Postgres thật; AWS bằng khóa giả).
+

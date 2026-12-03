@@ -7,7 +7,7 @@ export function SlaTag({ c, now = new Date() }: { c: CaseSummaryDto; now?: Date 
   const awaitingResponse = !c.firstRespondedAt && !c.resolvedAt;
   const due = awaitingResponse ? c.firstResponseDueAt : c.resolutionDueAt;
   const done = awaitingResponse ? null : c.resolvedAt;
-  const state = slaState(due, done, c.createdAt, now);
+  const state = slaState(due, done, c.createdAt, now, awaitingResponse ? null : c.slaPausedAt);
   const what = awaitingResponse ? 'Phản hồi' : 'Xử lý';
   if (state === 'none' || !due) return <>—</>;
 
@@ -17,6 +17,7 @@ export function SlaTag({ c, now = new Date() }: { c: CaseSummaryDto; now?: Date 
     breached: { color: 'error', text: done ? `${what}: trễ` : `${what}: trễ ${formatSpan(left)}` },
     at_risk: { color: 'warning', text: `${what}: còn ${formatSpan(left)}` },
     on_track: { color: 'default', text: `${what}: còn ${formatSpan(left)}` },
+    paused: { color: 'purple', text: `${what}: tạm dừng` },
   }[state];
 
   return (
