@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isValidTenantSlug } from '@crm/shared';
+import { DEFAULT_SLA_POLICIES, isValidTenantSlug } from '@crm/shared';
 import { Client } from 'pg';
 import { loadConfig } from './config/config';
 import { DEFAULT_DISPOSITIONS } from './dispositions/defaults';
@@ -68,6 +68,7 @@ async function main(): Promise<void> {
       );
       if (res.rowCount) console.log(`[migrate] created bootstrap tenant "${slug}"`);
       await seedDispositions(client, slug);
+      await seedSlaPolicies(client, slug);
     }
     console.log('[migrate] database is up to date');
   } finally {
@@ -94,6 +95,26 @@ async function seedDispositions(client: Client, slug: string): Promise<void> {
         );
       }
       console.log(`[migrate] seeded ${DEFAULT_DISPOSITIONS.length} default dispositions for "${slug}"`);
+    }
+    await client.query('commit');
+  } catch (err) {
+    await client.query('rollback');
+    throw err;
+  }
+}
+
+/** Default case SLA targets; existing rows (edited by the tenant) are kept. */
+async function seedSlaPolicies(client: Client, slug: string): Promise<void> {
+  await client.query('begin');
+  try {
+    await client.query(`select set_config('app.bypass_rls', 'on', true)`);
+    for (const p of DEFAULT_SLA_POLICIES) {
+      await client.query(
+        `insert into case_sla_policies (tenant_id, priority, first_response_minutes, resolution_minutes)
+         select id, $2, $3, $4 from tenants where slug = $1
+         on conflict (tenant_id, priority) do nothing`,
+        [slug, p.priority, p.firstResponseMinutes, p.resolutionMinutes],
+      );
     }
     await client.query('commit');
   } catch (err) {

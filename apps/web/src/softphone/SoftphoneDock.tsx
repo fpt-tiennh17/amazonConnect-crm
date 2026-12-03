@@ -1,9 +1,10 @@
-import { CheckOutlined, PhoneOutlined, PoweroffOutlined, UserOutlined } from '@ant-design/icons';
-import { formatPhone, type DispositionDto } from '@crm/shared';
+import { CheckOutlined, PhoneOutlined, PoweroffOutlined, ProfileOutlined, UserOutlined } from '@ant-design/icons';
+import { formatPhone, Permission, type DispositionDto } from '@crm/shared';
 import { Alert, App, Badge, Button, Card, Divider, Form, Input, List, Select, Space, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { useCan } from '../me';
 import { useSoftphone, type ContactPhase } from './SoftphoneContext';
 
 const PHASE: Record<ContactPhase, { color: string; label: string }> = {
@@ -70,8 +71,18 @@ function ActiveContactCard() {
   const sp = useSoftphone();
   const navigate = useNavigate();
   const { message } = App.useApp();
+  const can = useCan();
   const c = sp.contact!;
   const customerId = c.interaction?.customerId;
+
+  const createCase = () => {
+    const qs = new URLSearchParams({ interactionId: c.interaction!.id });
+    if (customerId) {
+      qs.set('customerId', customerId);
+      if (c.interaction?.customerName) qs.set('customerName', c.interaction.customerName);
+    }
+    navigate(`/cases/new?${qs}`);
+  };
   const country = sp.config?.defaultCountry ?? 'VN';
 
   const finish = async () => {
@@ -133,6 +144,12 @@ function ActiveContactCard() {
               Kết thúc
             </Button>
           </Space>
+        )}
+
+        {c.phase !== 'ringing' && c.interaction && can(Permission.CaseManage) && (
+          <Button block icon={<ProfileOutlined />} onClick={createCase}>
+            Tạo case từ cuộc gọi
+          </Button>
         )}
 
         {c.phase !== 'ringing' && c.interaction && (

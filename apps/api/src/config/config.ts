@@ -4,6 +4,9 @@ const bool = z
   .enum(['true', 'false', '1', '0'])
   .transform((v) => v === 'true' || v === '1');
 
+/** Compose passes unset variables as empty strings. */
+const blankAsUnset = <T extends z.ZodType>(t: T) => z.preprocess((v) => (v === '' ? undefined : v), t.optional());
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -20,6 +23,16 @@ const schema = z.object({
    * testing without an Amazon Connect instance). Simulated records are flagged as such.
    */
   CRM_ENABLE_CCP_SIMULATOR: bool.default(false),
+  /**
+   * Signs short-lived recording playback links. Required with more than one API
+   * replica; otherwise a random per-process key is used.
+   */
+  CRM_RECORDING_TICKET_SECRET: blankAsUnset(z.string().min(32)),
+  /** Fallback region for recordings whose Connect instance is unknown. */
+  AWS_REGION: blankAsUnset(z.string()),
+  /** S3-compatible endpoint override (MinIO, testing). Leave empty for AWS. */
+  CRM_S3_ENDPOINT: blankAsUnset(z.string().url()),
+  CRM_S3_FORCE_PATH_STYLE: bool.default(false),
   CRM_BOOTSTRAP_TENANT_SLUG: z.string().optional(),
   CRM_BOOTSTRAP_TENANT_NAME: z.string().optional(),
 });

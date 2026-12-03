@@ -5,16 +5,21 @@ import { AuditInterceptor } from './audit/audit.interceptor';
 import { AuditService } from './audit/audit.service';
 import { AuthGuard } from './auth/auth.guard';
 import { OidcService } from './auth/oidc.service';
+import { CasesController } from './cases/cases.controller';
+import { CasesService } from './cases/cases.service';
 import { ConnectInstancesController } from './connect-instances/connect-instances.controller';
 import { ConnectInstancesService } from './connect-instances/connect-instances.service';
 import { CustomersController } from './customers/customers.controller';
 import { CustomersService } from './customers/customers.service';
+import { DashboardController } from './dashboard/dashboard.controller';
+import { DashboardService } from './dashboard/dashboard.service';
 import { DbModule } from './db/db.module';
 import { DispositionsController } from './dispositions/dispositions.controller';
 import { DispositionsService } from './dispositions/dispositions.service';
 import { HealthController } from './health/health.controller';
 import { InteractionsController } from './interactions/interactions.controller';
 import { InteractionsService } from './interactions/interactions.service';
+import { RecordingsController } from './recordings/recordings.controller';
 import { SoftphoneController } from './softphone/softphone.controller';
 import { TenantsService } from './tenants/tenants.service';
 import { MeController } from './users/me.controller';
@@ -31,6 +36,9 @@ import { UsersService } from './users/users.service';
     CustomersController,
     DispositionsController,
     InteractionsController,
+    CasesController,
+    RecordingsController,
+    DashboardController,
   ],
   providers: [
     OidcService,
@@ -41,6 +49,8 @@ import { UsersService } from './users/users.service';
     CustomersService,
     DispositionsService,
     InteractionsService,
+    CasesService,
+    DashboardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

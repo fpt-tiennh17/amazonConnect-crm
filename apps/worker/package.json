@@ -15,6 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-connect": "^3.1181.0",
     "@aws-sdk/client-kinesis": "^3.1180.0",
     "@crm/shared": "workspace:*",
     "bullmq": "^6.7.10",

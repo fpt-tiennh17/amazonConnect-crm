@@ -37,6 +37,7 @@ export const linkCustomerInput = z.object({ customerId: z.string().uuid() });
 
 export const interactionListQuery = z.object({
   customerId: z.string().uuid().optional(),
+  caseId: z.string().uuid().optional(),
   mine: z
     .enum(['1', '0', 'true', 'false'])
     .optional()

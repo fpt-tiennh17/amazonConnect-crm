@@ -2,7 +2,7 @@ import { CallHandler, ExecutionContext, HttpException, Injectable, NestIntercept
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { Observable, tap } from 'rxjs';
-import { AUDIT_META, type AuditMeta } from '../auth/decorators';
+import { AUDIT_META, AUDIT_SKIP, type AuditMeta } from '../auth/decorators';
 import { AuditService } from './audit.service';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -17,6 +17,7 @@ export class AuditInterceptor implements NestInterceptor {
 
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (ctx.getType() !== 'http') return next.handle();
+    if (this.reflector.get<boolean | undefined>(AUDIT_SKIP, ctx.getHandler())) return next.handle();
     const req = ctx.switchToHttp().getRequest<Request>();
     const res = ctx.switchToHttp().getResponse<Response>();
     const meta = this.reflector.get<AuditMeta | undefined>(AUDIT_META, ctx.getHandler());

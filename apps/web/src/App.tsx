@@ -1,7 +1,9 @@
 import {
   AuditOutlined,
   CloudServerOutlined,
+  DashboardOutlined,
   HistoryOutlined,
+  ProfileOutlined,
   HomeOutlined,
   LogoutOutlined,
   TagsOutlined,
@@ -14,14 +16,20 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, setActiveTenant } from './api';
 import { logout } from './auth';
+import { MeContext } from './me';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { CaseDetailPage } from './pages/CaseDetailPage';
+import { CaseFormPage } from './pages/CaseFormPage';
+import { CasesPage } from './pages/CasesPage';
 import { ConnectInstancesPage } from './pages/ConnectInstancesPage';
 import { Customer360Page } from './pages/Customer360Page';
 import { CustomerFormPage } from './pages/CustomerFormPage';
 import { CustomersPage } from './pages/CustomersPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { DispositionsPage } from './pages/DispositionsPage';
 import { HomePage } from './pages/HomePage';
 import { InteractionsPage } from './pages/InteractionsPage';
+import { SlaPoliciesPage } from './pages/SlaPoliciesPage';
 import { SoftphoneProvider } from './softphone/SoftphoneContext';
 import { SoftphoneDock } from './softphone/SoftphoneDock';
 
@@ -54,9 +62,11 @@ export function App() {
 
   const softphone = me.permissions.includes(Permission.SoftphoneUse);
   return (
-    <SoftphoneProvider enabled={softphone}>
-      <Shell me={me} softphone={softphone} />
-    </SoftphoneProvider>
+    <MeContext.Provider value={me}>
+      <SoftphoneProvider enabled={softphone}>
+        <Shell me={me} softphone={softphone} />
+      </SoftphoneProvider>
+    </MeContext.Provider>
   );
 }
 
@@ -67,6 +77,8 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
 
   const items = [
     { key: '/', icon: <HomeOutlined />, label: 'Tổng quan' },
+    can(Permission.DashboardView) && { key: '/dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
+    can(Permission.CaseRead) && { key: '/cases', icon: <ProfileOutlined />, label: 'Case' },
     can(Permission.CustomerRead) && { key: '/customers', icon: <TeamOutlined />, label: 'Khách hàng' },
     can(Permission.InteractionRead) && { key: '/interactions', icon: <HistoryOutlined />, label: 'Lịch sử cuộc gọi' },
     can(Permission.DispositionManage) && { key: '/admin/dispositions', icon: <TagsOutlined />, label: 'Kết quả cuộc gọi' },
@@ -136,6 +148,15 @@ function Shell({ me, softphone }: { me: MeResponse; softphone: boolean }) {
               </>
             )}
             {can(Permission.InteractionRead) && <Route path="/interactions" element={<InteractionsPage />} />}
+            {can(Permission.DashboardView) && <Route path="/dashboard" element={<DashboardPage />} />}
+            {can(Permission.CaseRead) && (
+              <>
+                <Route path="/cases" element={<CasesPage />} />
+                {can(Permission.CaseManage) && <Route path="/cases/new" element={<CaseFormPage />} />}
+                <Route path="/cases/:id" element={<CaseDetailPage />} />
+              </>
+            )}
+            {can(Permission.CaseSupervise) && <Route path="/admin/sla" element={<SlaPoliciesPage />} />}
             {can(Permission.DispositionManage) && <Route path="/admin/dispositions" element={<DispositionsPage />} />}
             {can(Permission.ConnectInstanceRead) && (
               <Route

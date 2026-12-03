@@ -1,5 +1,6 @@
 import {
   normalizePhone,
+  PRESENCE_HEARTBEAT_SEC,
   type ContactEvent,
   type ContactEventInput,
   type ContactEventResponse,
@@ -237,6 +238,30 @@ export function SoftphoneProvider({ enabled, children }: { enabled: boolean; chi
     if (!c.simulated && session.current) await session.current.clearContact(c.contactId);
     setContact(null);
   }, []);
+
+  // Presence for the supervisor dashboard: the CCP agent state, or a derived one in simulator mode.
+  const presenceState = !enabled
+    ? null
+    : config?.instance
+      ? status === 'ready'
+        ? agentState
+        : null
+      : config?.simulatorEnabled
+        ? contact
+          ? contact.phase === 'acw'
+            ? 'AfterCallWork'
+            : 'Busy'
+          : 'Available'
+        : null;
+
+  useEffect(() => {
+    if (!presenceState) return;
+    const send = () =>
+      api('/softphone/presence', { method: 'PUT', body: JSON.stringify({ state: presenceState }) }).catch(() => undefined);
+    void send();
+    const t = setInterval(() => void send(), PRESENCE_HEARTBEAT_SEC * 1000);
+    return () => clearInterval(t);
+  }, [presenceState]);
 
   const value = useMemo<SoftphoneApi>(
     () => ({

@@ -2,6 +2,7 @@
  * Background worker.
  * - BullMQ "system" queue with a heartbeat job.
  * - CTR consumer: Amazon Connect Contact Trace Records from Kinesis -> call history.
+ * - Queue metrics poller: Amazon Connect real-time queue metrics -> supervisor dashboard.
  * P3 adds the outbound dialer here.
  */
 import { createServer } from 'node:http';
@@ -9,16 +10,20 @@ import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { Pool } from 'pg';
 import { CtrConsumer } from './ctr-consumer';
+import { QueueMetricsPoller } from './queue-metrics';
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
 const DATABASE_URL = process.env.DATABASE_URL;
 const CTR_ENABLED = (process.env.CTR_CONSUMER_ENABLED ?? 'true') === 'true';
+const METRICS_ENABLED = (process.env.QUEUE_METRICS_ENABLED ?? 'true') === 'true';
+const METRICS_INTERVAL_MS = Math.max(5_000, Number(process.env.QUEUE_METRICS_INTERVAL_MS ?? 15_000));
 const HEALTH_PORT = Number(process.env.WORKER_HEALTH_PORT ?? 3001);
 const SYSTEM_QUEUE = 'system';
 
 const connection = new IORedis(REDIS_URL, { maxRetriesPerRequest: null });
 const pool = DATABASE_URL ? new Pool({ connectionString: DATABASE_URL, max: 5 }) : null;
 const ctr = pool && CTR_ENABLED ? new CtrConsumer(pool, connection) : null;
+const metrics = pool && METRICS_ENABLED ? new QueueMetricsPoller(pool, METRICS_INTERVAL_MS) : null;
 let lastHeartbeat: Date | null = null;
 
 const queue = new Queue(SYSTEM_QUEUE, { connection });
@@ -42,6 +47,8 @@ async function start(): Promise<void> {
   await queue.upsertJobScheduler('heartbeat', { every: 60_000 }, { name: 'heartbeat' });
   if (ctr) await ctr.start();
   else console.log('[worker] CTR consumer disabled (no DATABASE_URL or CTR_CONSUMER_ENABLED=false)');
+  if (metrics) metrics.start();
+  else console.log('[worker] queue metrics disabled (no DATABASE_URL or QUEUE_METRICS_ENABLED=false)');
 
   createServer((req, res) => {
     if (req.url === '/health') {
@@ -53,6 +60,7 @@ async function start(): Promise<void> {
           redis: connection.status,
           lastHeartbeat,
           ctrStreams: ctr?.status() ?? null,
+          queueMetrics: metrics?.status() ?? null,
         }),
       );
       return;
@@ -65,6 +73,7 @@ async function start(): Promise<void> {
 async function shutdown(signal: string): Promise<void> {
   console.log(`[worker] ${signal} received, shutting down`);
   await ctr?.stop();
+  metrics?.stop();
   await worker.close();
   await queue.close();
   await pool?.end();
